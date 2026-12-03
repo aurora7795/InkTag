@@ -10,9 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Cover Wall Active-Card Highlight & Match Confidence Badge**: Added reactive `IsActive` border highlighting (`AppAccentBrush`) on the selected Cover Wall card and surfaced `LastMatchConfidence` as a `Cover X%` badge after single-issue, series-wizard, or bulk auto-tagging. Resolves [#63](https://github.com/aurora7795/InkTag/issues/63).
 - **CLI Backup & Batch Rollback Subcommands**: Added `backup list [archivePath] [--limit <n>]`, `backup restore <archivePath> [--id <snapshotId>] [--dry-run]`, `batch list [--limit <n>]`, and `batch rollback <batchJobId>` subcommands to `InkTag.Cli` with standard and `--json` outputs, provenance metadata, and `redoBatchJobId` support. Resolves [#42](https://github.com/aurora7795/InkTag/issues/42).
 - **GUI View Mode & Rail State Persistence**: Added `LastActiveViewMode` and `IsRailVisible` to `AppSettings` and wired `MainWindowViewModel` to restore and persist the user's active view mode and Library Navigation Rail visibility across sessions. Resolves [#41](https://github.com/aurora7795/InkTag/issues/41).
 - **Cover Wall Visual Gallery View (Exploration B)**: Added `🖼️ Cover Wall` as a 3rd view mode in `MainWindow` alongside Overview and Library Grid, featuring cached cover thumbnails, status ribbons (`UNTAGGED`, `MODIFIED`, `CBR`, `ERROR`), a card size zoom slider (`120px–360px`), quick sorting (`Default`, `Series`, `IssueNumber`, `Publisher`, `UntaggedFirst`), per-card quick actions (`Auto-Tag`, `Inspect`, `Open`), and seamless Library Rail & Inspector Drawer integration. Resolves [#43](https://github.com/aurora7795/InkTag/issues/43).
+
+### Changed
+- **Cover Wall Virtualization & Viewport-Aware Thumbnail Loading**: Replaced the non-virtualized `WrapPanel` in Cover Wall with row-chunked `CoverWallRows` inside a `VirtualizingStackPanel` (`ContainerPrepared` / `ContainerClearing`) and bounded per-item `CancellationTokenSource` thumbnail loading, preventing visual tree bloat and 200-entry LRU cache thrashing on large libraries. Resolves [#62](https://github.com/aurora7795/InkTag/issues/62).
+- **Test Isolation in `BulkEditRulesViewModelTests`**: Passed an isolated temporary `AppSettingsService` to `MainWindowViewModel` in `BulkEditRulesViewModelTests` so unit tests do not read or mutate `~/.config/InkTag/settings.json`. Resolves [#64](https://github.com/aurora7795/InkTag/issues/64).
+
+### Fixed
+- **Status Bar Scan Cancel Button Anchor**: Moved the `✕ Cancel` button immediately after the fixed-width `ProgressBar` and before the dynamic `ProgressText` in `MainWindow.axaml` so it remains stationary during rapid directory scans. Resolves [#49](https://github.com/aurora7795/InkTag/issues/49).
+- **Velopack In-Place Updates on macOS & Linux AppImage**: Updated `.github/workflows/release.yml` to distribute the Velopack-packaged `InkTag.app` (from `vpk pack` `*Portable.zip`) and `vpk pack`-generated Linux `.AppImage` with valid `sq.version` nuspec metadata and updater binaries, and updated `UpdateService.IsInstalledMode` to treat `UpdateManager.IsInstalled` as authoritative when a manager is present. Resolves [#16](https://github.com/aurora7795/InkTag/issues/16).
 
 ---
 

@@ -161,9 +161,54 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public double CoverCardHeight => Math.Round(CoverCardWidth * 1.45);
 
+    private double _coverWallViewportWidth = 800.0;
+    private int _coverWallColumns = 4;
+
+    public int CoverWallColumns => _coverWallColumns;
+
+    public ObservableCollection<IReadOnlyList<ComicItemViewModel>> CoverWallRows { get; } = new();
+
+    public void UpdateCoverWallViewportWidth(double viewportWidth)
+    {
+        if (viewportWidth <= 0) return;
+        _coverWallViewportWidth = viewportWidth;
+        RecalculateCoverWallColumns();
+    }
+
+    private void RecalculateCoverWallColumns()
+    {
+        const double cardSpacing = 12.0;
+        int newColumns = Math.Max(1, (int)Math.Floor((_coverWallViewportWidth + cardSpacing) / (CoverCardWidth + cardSpacing)));
+        if (newColumns != _coverWallColumns)
+        {
+            _coverWallColumns = newColumns;
+            OnPropertyChanged(nameof(CoverWallColumns));
+            RebuildCoverWallRows();
+        }
+    }
+
+    private void RebuildCoverWallRows()
+    {
+        CoverWallRows.Clear();
+        if (DisplayedComics.Count == 0) return;
+
+        int cols = Math.Max(1, _coverWallColumns);
+        for (int i = 0; i < DisplayedComics.Count; i += cols)
+        {
+            int count = Math.Min(cols, DisplayedComics.Count - i);
+            var row = new List<ComicItemViewModel>(count);
+            for (int j = 0; j < count; j++)
+            {
+                row.Add(DisplayedComics[i + j]);
+            }
+            CoverWallRows.Add(row);
+        }
+    }
+
     partial void OnCoverCardWidthChanged(double value)
     {
         OnPropertyChanged(nameof(CoverCardHeight));
+        RecalculateCoverWallColumns();
     }
 
     [ObservableProperty]
@@ -322,8 +367,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         get => _activeComic;
         set
         {
+            var previous = _activeComic;
             if (SetProperty(ref _activeComic, value))
             {
+                if (previous != null) previous.IsActive = false;
+                if (value != null) value.IsActive = true;
                 TriggerActiveComicCoverLoad();
                 OnPropertyChanged(nameof(CanAutoTagSingle));
                 OnPropertyChanged(nameof(AutoTagButtonTooltip));
@@ -840,6 +888,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         UpdateFilterStatus();
+        RebuildCoverWallRows();
 
         if (IsCoverWallView)
         {
@@ -855,56 +904,147 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
             : double.MaxValue;
     }
 
+    private readonly Dictionary<ComicItemViewModel, CancellationTokenSource> _coverWallItemCts = new();
+    private readonly SemaphoreSlim _coverWallSemaphore = new(4, 4);
+
+    public int ActiveCoverWallThumbnailLoadCount
+    {
+        get
+        {
+            lock (_coverWallItemCts)
+            {
+                return _coverWallItemCts.Count;
+            }
+        }
+    }
+
     public void StartCoverWallThumbnailLoad()
+    {
+        CancelAllCoverWallThumbnailLoads();
+        _coverWallCts = new CancellationTokenSource();
+
+        // Only preload an initial viewport-sized window if no virtualized containers have
+        // requested rows yet; VirtualizingStackPanel drives visible + buffer row loads.
+        const int InitialViewportPreloadLimit = 24;
+        var initialItems = DisplayedComics
+            .Where(c => c.CoverImage == null && !c.HasReadError && !string.IsNullOrEmpty(c.FilePath))
+            .Take(InitialViewportPreloadLimit)
+            .ToList();
+
+        if (initialItems.Count > 0)
+        {
+            RequestCoverWallThumbnails(initialItems);
+        }
+    }
+
+    public void RequestCoverWallRowThumbnails(IReadOnlyList<ComicItemViewModel>? row)
+    {
+        if (row == null || row.Count == 0) return;
+        RequestCoverWallThumbnails(row);
+    }
+
+    public void CancelCoverWallRowThumbnails(IReadOnlyList<ComicItemViewModel>? row)
+    {
+        if (row == null || row.Count == 0) return;
+        lock (_coverWallItemCts)
+        {
+            foreach (var comic in row)
+            {
+                if (_coverWallItemCts.Remove(comic, out var cts))
+                {
+                    cts.Cancel();
+                    cts.Dispose();
+                }
+            }
+        }
+    }
+
+    private void CancelAllCoverWallThumbnailLoads()
     {
         _coverWallCts?.Cancel();
         _coverWallCts?.Dispose();
-        _coverWallCts = new CancellationTokenSource();
-        var ct = _coverWallCts.Token;
+        _coverWallCts = null;
 
-        var itemsToLoad = DisplayedComics
-            .Where(c => c.CoverImage == null && !c.HasReadError && !string.IsNullOrEmpty(c.FilePath))
-            .ToList();
-
-        if (itemsToLoad.Count == 0) return;
-
-        _ = Task.Run(async () =>
+        lock (_coverWallItemCts)
         {
-            using var semaphore = new SemaphoreSlim(4, 4);
-            var tasks = itemsToLoad.Select(async comic =>
+            foreach (var cts in _coverWallItemCts.Values)
             {
-                try
-                {
-                    await semaphore.WaitAsync(ct).ConfigureAwait(false);
-                    try
-                    {
-                        if (ct.IsCancellationRequested) return;
-                        var (bitmap, hash) = await _coverService.LoadCoverWithHashAsync(comic.FilePath, ct).ConfigureAwait(false);
-                        if (bitmap != null && !ct.IsCancellationRequested)
-                        {
-                            await Dispatcher.UIThread.InvokeAsync(() =>
-                            {
-                                comic.CoverImage = bitmap;
-                                comic.CoverHash = hash;
-                            });
-                        }
-                    }
-                    finally
-                    {
-                        semaphore.Release();
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                catch (Exception ex)
-                {
-                    AppLogger.LogDebug($"[CoverWall] Failed to load thumbnail for '{comic.FileName}': {ex.Message}");
-                }
-            });
+                cts.Cancel();
+                cts.Dispose();
+            }
+            _coverWallItemCts.Clear();
+        }
+    }
 
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-        }, ct);
+    private void RequestCoverWallThumbnails(IEnumerable<ComicItemViewModel> comics)
+    {
+        _coverWallCts ??= new CancellationTokenSource();
+        var parentToken = _coverWallCts.Token;
+
+        foreach (var comic in comics)
+        {
+            if (comic.CoverImage != null || comic.HasReadError || string.IsNullOrEmpty(comic.FilePath))
+            {
+                continue;
+            }
+
+            CancellationTokenSource itemCts;
+            lock (_coverWallItemCts)
+            {
+                if (_coverWallItemCts.ContainsKey(comic))
+                {
+                    continue;
+                }
+                itemCts = CancellationTokenSource.CreateLinkedTokenSource(parentToken);
+                _coverWallItemCts[comic] = itemCts;
+            }
+
+            _ = LoadSingleCoverWallThumbnailAsync(comic, itemCts);
+        }
+    }
+
+    private async Task LoadSingleCoverWallThumbnailAsync(ComicItemViewModel comic, CancellationTokenSource itemCts)
+    {
+        var ct = itemCts.Token;
+        try
+        {
+            await _coverWallSemaphore.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (ct.IsCancellationRequested) return;
+                var (bitmap, hash) = await _coverService.LoadCoverWithHashAsync(comic.FilePath, ct).ConfigureAwait(false);
+                if (bitmap != null && !ct.IsCancellationRequested)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        comic.CoverImage = bitmap;
+                        comic.CoverHash = hash;
+                    });
+                }
+            }
+            finally
+            {
+                _coverWallSemaphore.Release();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogDebug($"[CoverWall] Failed to load thumbnail for '{comic.FileName}': {ex.Message}");
+        }
+        finally
+        {
+            lock (_coverWallItemCts)
+            {
+                if (_coverWallItemCts.TryGetValue(comic, out var current) && ReferenceEquals(current, itemCts))
+                {
+                    _coverWallItemCts.Remove(comic);
+                }
+            }
+            itemCts.Dispose();
+        }
     }
 
     private void UpdateFilterStatus()
@@ -1552,9 +1692,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         _coverLoadCts?.Dispose();
         _coverLoadCts = null;
 
-        _coverWallCts?.Cancel();
-        _coverWallCts?.Dispose();
-        _coverWallCts = null;
+        CancelAllCoverWallThumbnailLoads();
+        _coverWallSemaphore.Dispose();
 
         _saveCts?.Cancel();
         _saveCts?.Dispose();

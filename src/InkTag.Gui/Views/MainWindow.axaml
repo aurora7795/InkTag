@@ -775,77 +775,112 @@
             </Grid>
           </Border>
 
-          <!-- Scrolling Cover Grid -->
+          <!-- Scrolling Cover Grid (Virtualized by row for #62) -->
           <Border Grid.Row="1" Background="{DynamicResource AppDataGridBackgroundBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1,0,1,1">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="12">
-              <ItemsControl ItemsSource="{Binding DisplayedComics}">
+            <ScrollViewer x:Name="CoverWallScrollViewer"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto"
+                          Padding="12"
+                          SizeChanged="CoverWallScrollViewer_SizeChanged">
+              <ItemsControl x:Name="CoverWallItemsControl"
+                            ItemsSource="{Binding CoverWallRows}"
+                            ContainerPrepared="CoverWallItemsControl_ContainerPrepared"
+                            ContainerClearing="CoverWallItemsControl_ContainerClearing">
+                <ItemsControl.Styles>
+                  <Style Selector="Border.coverCard">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                  </Style>
+                  <Style Selector="Border.coverCard.activeCard">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                  </Style>
+                </ItemsControl.Styles>
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal"/>
+                    <VirtualizingStackPanel/>
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ComicItemViewModel">
-                    <Border Width="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CoverCardWidth}"
-                            Margin="0,0,12,12"
-                            Background="{DynamicResource AppSurfaceBrush}"
-                            BorderBrush="{DynamicResource AppBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            ClipToBounds="True"
-                            Cursor="Hand"
-                            PointerPressed="CoverCard_PointerPressed">
-                      <StackPanel>
-                        <!-- Cover Thumbnail & Status Ribbons -->
-                        <Grid Height="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CoverCardHeight}"
-                              Background="{DynamicResource AppPillGroupBackgroundBrush}">
-                          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
-                                      IsVisible="{Binding CoverImage, Converter={x:Static ObjectConverters.IsNull}}">
-                            <TextBlock Text="📖" FontSize="28" HorizontalAlignment="Center"/>
-                            <TextBlock Text="{Binding FormatBadgeText}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
-                          </StackPanel>
-                          <Image Source="{Binding CoverImage}" Stretch="UniformToFill"/>
+                  <DataTemplate>
+                    <ItemsControl ItemsSource="{Binding}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ComicItemViewModel">
+                          <Border Classes="coverCard"
+                                  Classes.activeCard="{Binding IsActive}"
+                                  Width="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CoverCardWidth}"
+                                  Margin="0,0,12,12"
+                                  Background="{DynamicResource AppSurfaceBrush}"
+                                  CornerRadius="6"
+                                  ClipToBounds="True"
+                                  Cursor="Hand"
+                                  PointerPressed="CoverCard_PointerPressed">
+                            <StackPanel>
+                              <!-- Cover Thumbnail & Status Ribbons -->
+                              <Grid Height="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CoverCardHeight}"
+                                    Background="{DynamicResource AppPillGroupBackgroundBrush}">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
+                                            IsVisible="{Binding CoverImage, Converter={x:Static ObjectConverters.IsNull}}">
+                                  <TextBlock Text="📖" FontSize="28" HorizontalAlignment="Center"/>
+                                  <TextBlock Text="{Binding FormatBadgeText}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                                <Image Source="{Binding CoverImage}" Stretch="UniformToFill"/>
 
-                          <!-- Top-Left Status Ribbons -->
-                          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6">
-                            <Border Background="#DC2626" CornerRadius="3" Padding="5,2" IsVisible="{Binding IsUntagged}">
-                              <TextBlock Text="UNTAGGED" FontSize="9" FontWeight="Bold" Foreground="White"/>
-                            </Border>
-                            <Border Background="#16A34A" CornerRadius="3" Padding="5,2" IsVisible="{Binding IsDirty}">
-                              <TextBlock Text="MODIFIED" FontSize="9" FontWeight="Bold" Foreground="White"/>
-                            </Border>
-                          </StackPanel>
+                                <!-- Top-Left Status Ribbons -->
+                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6">
+                                  <Border Background="#DC2626" CornerRadius="3" Padding="5,2" IsVisible="{Binding IsUntagged}">
+                                    <TextBlock Text="UNTAGGED" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                  </Border>
+                                  <Border Background="#16A34A" CornerRadius="3" Padding="5,2" IsVisible="{Binding IsDirty}">
+                                    <TextBlock Text="MODIFIED" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                  </Border>
+                                </StackPanel>
 
-                          <!-- Top-Right Format / Error Chips -->
-                          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
-                            <Border Background="{Binding FormatBadgeBackground}" BorderBrush="{Binding FormatBadgeBorder}" BorderThickness="1" CornerRadius="3" Padding="5,2" IsVisible="{Binding IsCbr}">
-                              <TextBlock Text="{Binding FormatBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{Binding FormatBadgeForeground}"/>
-                            </Border>
-                            <Border Background="#991B1B" CornerRadius="3" Padding="5,2" IsVisible="{Binding HasReadError}" ToolTip.Tip="{Binding ReadErrorMessage}">
-                              <TextBlock Text="ERROR" FontSize="9" FontWeight="Bold" Foreground="White"/>
-                            </Border>
-                          </StackPanel>
-                        </Grid>
+                                <!-- Top-Right Format / Error Chips -->
+                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
+                                  <Border Background="{Binding FormatBadgeBackground}" BorderBrush="{Binding FormatBadgeBorder}" BorderThickness="1" CornerRadius="3" Padding="5,2" IsVisible="{Binding IsCbr}">
+                                    <TextBlock Text="{Binding FormatBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{Binding FormatBadgeForeground}"/>
+                                  </Border>
+                                  <Border Background="#991B1B" CornerRadius="3" Padding="5,2" IsVisible="{Binding HasReadError}" ToolTip.Tip="{Binding ReadErrorMessage}">
+                                    <TextBlock Text="ERROR" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                  </Border>
+                                </StackPanel>
 
-                        <!-- Card Metadata & Quick Actions -->
-                        <StackPanel Margin="8,6" Spacing="4">
-                          <TextBlock Text="{Binding Series, FallbackValue=''}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                     IsVisible="{Binding Series, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="{Binding Series}"/>
-                          <TextBlock Text="{Binding FileName}" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}"/>
-                          <Grid ColumnDefinitions="*, Auto" Margin="0,2,0,0">
-                            <TextBlock Grid.Column="0" Text="{Binding Number, StringFormat='#{0}'}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AppAccentBrush}"
-                                       IsVisible="{Binding Number, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                              <Button Classes="outline" Padding="5,2" FontSize="10" Content="🔍" ToolTip.Tip="Auto-Tag Metadata" Click="CoverCardAutoTag_Click"/>
-                              <Button Classes="outline" Padding="5,2" FontSize="10" Content="ℹ️" ToolTip.Tip="Inspect in Drawer"
-                                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).InspectCoverCardCommand}" CommandParameter="{Binding}"/>
-                              <Button Classes="outline" Padding="5,2" FontSize="10" Content="↗" ToolTip.Tip="Open Archive"
-                                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenCoverCardCommand}" CommandParameter="{Binding}"/>
+                                <!-- Bottom-Left Match Confidence Chip (#63) -->
+                                <Border Background="#1D4ED8" CornerRadius="3" Padding="5,2"
+                                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6"
+                                        IsVisible="{Binding HasMatchConfidence}">
+                                  <TextBlock Text="{Binding MatchConfidenceBadgeText}" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                </Border>
+                              </Grid>
+
+                              <!-- Card Metadata & Quick Actions -->
+                              <StackPanel Margin="8,6" Spacing="4">
+                                <TextBlock Text="{Binding Series, FallbackValue=''}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           IsVisible="{Binding Series, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="{Binding Series}"/>
+                                <TextBlock Text="{Binding FileName}" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}"/>
+                                <Grid ColumnDefinitions="*, Auto" Margin="0,2,0,0">
+                                  <TextBlock Grid.Column="0" Text="{Binding Number, StringFormat='#{0}'}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AppAccentBrush}"
+                                             IsVisible="{Binding Number, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center"/>
+                                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                    <Button Classes="outline" Padding="5,2" FontSize="10" Content="🔍" ToolTip.Tip="Auto-Tag Metadata" Click="CoverCardAutoTag_Click"/>
+                                    <Button Classes="outline" Padding="5,2" FontSize="10" Content="ℹ️" ToolTip.Tip="Inspect in Drawer"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).InspectCoverCardCommand}" CommandParameter="{Binding}"/>
+                                    <Button Classes="outline" Padding="5,2" FontSize="10" Content="↗" ToolTip.Tip="Open Archive"
+                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenCoverCardCommand}" CommandParameter="{Binding}"/>
+                                  </StackPanel>
+                                </Grid>
+                              </StackPanel>
                             </StackPanel>
-                          </Grid>
-                        </StackPanel>
-                      </StackPanel>
-                    </Border>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -1235,13 +1270,13 @@
           <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" Width="120" Height="6" CornerRadius="3"
                        IsVisible="{Binding IsLoading}" VerticalAlignment="Center"
                        Background="{DynamicResource AppBorderBrush}" Foreground="{DynamicResource AppAccentBrush}"/>
-          
-          <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource AppStatusBarMutedBrush}" VerticalAlignment="Center" FontSize="11"/>
 
-          <!-- Cancel Scan Button -->
+          <!-- Cancel Scan Button (anchored before dynamic ProgressText so it stays stationary) -->
           <Button Classes="outline" Command="{Binding CancelScanCommand}" Content="✕ Cancel" IsVisible="{Binding IsLoading}"
                   Padding="6,2" FontSize="11" CornerRadius="3"
                   VerticalAlignment="Center"/>
+
+          <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource AppStatusBarMutedBrush}" VerticalAlignment="Center" FontSize="11"/>
         </StackPanel>
 
         <!-- Update Status Text -->

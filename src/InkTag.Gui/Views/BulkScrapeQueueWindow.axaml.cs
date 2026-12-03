@@ -16,6 +16,7 @@ namespace InkTag.Gui.Views;
 public partial class BulkScrapeQueueWindow : Window
 {
     public bool WasApplied { get; private set; }
+    public Dictionary<string, double> AppliedMatchConfidences { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public BulkScrapeQueueWindow() : this(Array.Empty<string>())
     {
@@ -162,6 +163,17 @@ public partial class BulkScrapeQueueWindow : Window
             if (savedCount > 0)
             {
                 WasApplied = true;
+                foreach (var item in vm.Items)
+                {
+                    if (item.MatchedCandidate != null)
+                    {
+                        double? conf = item.MatchedCandidate.VisualSimilarity ?? item.MatchedCandidate.MatchConfidence;
+                        if (conf.HasValue && conf.Value > 0.0)
+                        {
+                            AppliedMatchConfidences[item.FilePath] = conf.Value;
+                        }
+                    }
+                }
             }
         }
     }

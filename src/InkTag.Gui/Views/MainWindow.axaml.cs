@@ -218,6 +218,7 @@ public partial class MainWindow : Window
             if (dialog.WasApplied)
             {
                 targetItem.LoadFromModel(model);
+                targetItem.LastMatchConfidence = dialog.SelectedCandidate?.VisualSimilarity ?? dialog.SelectedCandidate?.MatchConfidence;
                 targetItem.IsDirty = true;
             }
         }
@@ -267,6 +268,8 @@ public partial class MainWindow : Window
                     if (matchWindow.WasApplied)
                     {
                         targetItem.LoadFromModel(model);
+                        targetItem.LastMatchConfidence = (matchWindow.SelectedCandidate?.VisualSimilarity ?? matchWindow.SelectedCandidate?.MatchConfidence)
+                            ?? (wizard.SelectedResult.VisualSimilarity ?? wizard.SelectedResult.MatchConfidence);
                         targetItem.IsDirty = true;
                     }
                 }
@@ -276,6 +279,7 @@ public partial class MainWindow : Window
                     var fetchedComic = await scraperService.FetchMetadataAsync(wizard.SelectedResult.IssueId);
                     scraperService.ApplyMetadata(model, fetchedComic, InkTag.Core.Scrapers.ScrapeMergeMode.OverwriteAll);
                     targetItem.LoadFromModel(model);
+                    targetItem.LastMatchConfidence = wizard.SelectedResult.VisualSimilarity ?? wizard.SelectedResult.MatchConfidence;
                     targetItem.IsDirty = true;
                 }
             }
@@ -369,6 +373,17 @@ public partial class MainWindow : Window
                     }
                     vm.UpdateCounts();
                     vm.ApplyFilter();
+                }
+
+                if (queueWindow.AppliedMatchConfidences.Count > 0)
+                {
+                    foreach (var comic in vm.Comics)
+                    {
+                        if (queueWindow.AppliedMatchConfidences.TryGetValue(comic.FilePath, out double conf))
+                        {
+                            comic.LastMatchConfidence = conf;
+                        }
+                    }
                 }
             }
         }
@@ -556,6 +571,32 @@ public partial class MainWindow : Window
         {
             vm.ActiveComic = comic;
             ScrapeMetadata_Click(sender, e);
+        }
+    }
+
+    private void CoverWallScrollViewer_SizeChanged(object? sender, Avalonia.Controls.SizeChangedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.UpdateCoverWallViewportWidth(Math.Max(120, e.NewSize.Width - 24));
+        }
+    }
+
+    private void CoverWallItemsControl_ContainerPrepared(object? sender, Avalonia.Controls.ContainerPreparedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm &&
+            e.Container.DataContext is IReadOnlyList<ComicItemViewModel> row)
+        {
+            vm.RequestCoverWallRowThumbnails(row);
+        }
+    }
+
+    private void CoverWallItemsControl_ContainerClearing(object? sender, Avalonia.Controls.ContainerClearingEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm &&
+            e.Container.DataContext is IReadOnlyList<ComicItemViewModel> row)
+        {
+            vm.CancelCoverWallRowThumbnails(row);
         }
     }
     private void NativeToggleDebugLogging_Click(object? sender, EventArgs e) => ToggleDebugLogging_Click(sender, new RoutedEventArgs());

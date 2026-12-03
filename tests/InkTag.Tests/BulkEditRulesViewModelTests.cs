@@ -1,16 +1,38 @@
+using System;
+using System.IO;
 using System.Linq;
 using InkTag.Core;
+using InkTag.Core.Configuration;
 using InkTag.Gui.ViewModels;
 using Xunit;
 
 namespace InkTag.Tests;
 
-public class BulkEditRulesViewModelTests
+public class BulkEditRulesViewModelTests : IDisposable
 {
+    private readonly string _tempDir;
+
+    public BulkEditRulesViewModelTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "InkTagBulkEditTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            try { Directory.Delete(_tempDir, true); } catch { }
+        }
+    }
+
+    private MainWindowViewModel CreateViewModel() =>
+        new MainWindowViewModel(new AppSettingsService(Path.Combine(_tempDir, "settings.json")));
+
     [Fact]
     public void ApplyBulkRulesCommand_AppliesRulesToAllDisplayedComics_WhenNoneSelected()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
         var item1 = new ComicItemViewModel("/tmp/1.cbz", new ComicInfo { Title = "One", Series = "Batman" });
         var item2 = new ComicItemViewModel("/tmp/2.cbz", new ComicInfo { Title = "Two", Series = "Batman" });
         vm.Comics.Add(item1);
@@ -33,7 +55,7 @@ public class BulkEditRulesViewModelTests
     [Fact]
     public void ApplyBulkRulesCommand_AppliesOnlyToSelectedComics_WhenSelectionExists()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
         var item1 = new ComicItemViewModel("/tmp/1.cbz", new ComicInfo { Title = "One", Publisher = "Old" });
         var item2 = new ComicItemViewModel("/tmp/2.cbz", new ComicInfo { Title = "Two", Publisher = "Old" });
         vm.Comics.Add(item1);
