@@ -28,16 +28,29 @@ public enum ComicFilterMode
 public enum MainWindowViewMode
 {
     Overview,
-    Spreadsheet
+    Spreadsheet,
+    CoverWall
+}
+
+public enum CoverWallSortMode
+{
+    Default,
+    Series,
+    IssueNumber,
+    Publisher,
+    UntaggedFirst
 }
 
 public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
     private readonly ComicScannerService _scannerService = new();
     private readonly ArchiveCoverService _coverService = new();
+    private readonly InkTag.Core.Configuration.AppSettingsService _settingsService;
     private readonly List<ComicItemViewModel> _selectedComics = new();
+    private bool _isInitializingLayoutState;
     private CancellationTokenSource? _scanCts;
     private CancellationTokenSource? _coverLoadCts;
+    private CancellationTokenSource? _coverWallCts;
     private CancellationTokenSource? _saveCts;
     private Velopack.UpdateInfo? _pendingUpdateInfo;
     private string? _pendingReleaseUrl;
@@ -88,16 +101,47 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _isRailVisible = true;
 
+    partial void OnIsRailVisibleChanged(bool value)
+    {
+        if (_isInitializingLayoutState) return;
+        var settings = _settingsService.Settings;
+        if (settings.IsRailVisible != value)
+        {
+            settings.IsRailVisible = value;
+            _settingsService.SaveSettings(settings);
+        }
+    }
+
     [ObservableProperty]
     private MainWindowViewMode _activeViewMode = MainWindowViewMode.Overview;
 
     public bool IsOverviewView => ActiveViewMode == MainWindowViewMode.Overview;
     public bool IsSpreadsheetView => ActiveViewMode == MainWindowViewMode.Spreadsheet;
+    public bool IsCoverWallView => ActiveViewMode == MainWindowViewMode.CoverWall;
+    public bool IsWorkspaceView => IsSpreadsheetView || IsCoverWallView;
 
     partial void OnActiveViewModeChanged(MainWindowViewMode value)
     {
         OnPropertyChanged(nameof(IsOverviewView));
         OnPropertyChanged(nameof(IsSpreadsheetView));
+        OnPropertyChanged(nameof(IsCoverWallView));
+        OnPropertyChanged(nameof(IsWorkspaceView));
+
+        if (!_isInitializingLayoutState)
+        {
+            var settings = _settingsService.Settings;
+            string modeStr = value.ToString();
+            if (!string.Equals(settings.LastActiveViewMode, modeStr, StringComparison.Ordinal))
+            {
+                settings.LastActiveViewMode = modeStr;
+                _settingsService.SaveSettings(settings);
+            }
+        }
+
+        if (value == MainWindowViewMode.CoverWall)
+        {
+            StartCoverWallThumbnailLoad();
+        }
     }
 
     [RelayCommand]
@@ -107,7 +151,64 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     public void ShowSpreadsheetView() => ActiveViewMode = MainWindowViewMode.Spreadsheet;
 
     [RelayCommand]
+    public void ShowCoverWallView() => ActiveViewMode = MainWindowViewMode.CoverWall;
+
+    [RelayCommand]
     public void ToggleRail() => IsRailVisible = !IsRailVisible;
+
+    [ObservableProperty]
+    private double _coverCardWidth = 180.0;
+
+    public double CoverCardHeight => Math.Round(CoverCardWidth * 1.45);
+
+    partial void OnCoverCardWidthChanged(double value)
+    {
+        OnPropertyChanged(nameof(CoverCardHeight));
+    }
+
+    [ObservableProperty]
+    private CoverWallSortMode _coverWallSortMode = CoverWallSortMode.Default;
+
+    public IReadOnlyList<CoverWallSortMode> CoverWallSortModes { get; } = Enum.GetValues<CoverWallSortMode>();
+
+    partial void OnCoverWallSortModeChanged(CoverWallSortMode value)
+    {
+        ApplyFilter();
+    }
+
+    [RelayCommand]
+    public void SelectCoverCard(ComicItemViewModel? comic)
+    {
+        if (comic == null) return;
+        ActiveComic = comic;
+    }
+
+    [RelayCommand]
+    public void InspectCoverCard(ComicItemViewModel? comic)
+    {
+        if (comic == null) return;
+        ActiveComic = comic;
+        IsInspectorVisible = true;
+    }
+
+    [RelayCommand]
+    public void OpenCoverCard(ComicItemViewModel? comic)
+    {
+        if (comic == null || string.IsNullOrEmpty(comic.FilePath) || !File.Exists(comic.FilePath)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = comic.FilePath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError($"[MainWindowViewModel] Failed to open '{comic.FilePath}': {ex.Message}");
+            FilterStatusText = $"Failed to open file: {ex.Message}";
+        }
+    }
 
     [ObservableProperty]
     private InkTag.Core.Configuration.AppThemeMode _currentThemeMode = InkTag.Core.Configuration.AppThemeMode.System;
@@ -362,8 +463,28 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     public void TriggerBulkRename() => RequestOpenRenameFiles?.Invoke();
 
-    public MainWindowViewModel()
+    public MainWindowViewModel() : this(null)
     {
+    }
+
+    public MainWindowViewModel(InkTag.Core.Configuration.AppSettingsService? settingsService = null)
+    {
+        _settingsService = settingsService ?? new InkTag.Core.Configuration.AppSettingsService();
+        _isInitializingLayoutState = true;
+        try
+        {
+            var settings = _settingsService.Settings;
+            IsRailVisible = settings.IsRailVisible;
+            if (Enum.TryParse<MainWindowViewMode>(settings.LastActiveViewMode, ignoreCase: true, out var savedMode))
+            {
+                ActiveViewMode = savedMode;
+            }
+        }
+        finally
+        {
+            _isInitializingLayoutState = false;
+        }
+
         Comics.CollectionChanged += OnComicsCollectionChanged;
         BulkEditRules.Add(new BulkEditRuleViewModel());
         RefreshThemeFromSettings();
@@ -438,13 +559,21 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private void EnsureWorkspaceViewActive()
+    {
+        if (ActiveViewMode == MainWindowViewMode.Overview)
+        {
+            ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        }
+    }
+
     [RelayCommand]
     public void InspectComic(ComicItemViewModel? comic)
     {
         if (comic == null) return;
         ActiveComic = comic;
         IsInspectorVisible = true;
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     [RelayCommand]
@@ -454,7 +583,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedPublisherFilter = null;
         SelectedSeriesFilter = null;
         UpdateRailFilterStatus();
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     [RelayCommand]
@@ -464,7 +593,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedSeriesFilter = null;
         UpdateRailFilterStatus();
         ApplyFilter();
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     [RelayCommand]
@@ -474,7 +603,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedPublisherFilter = null;
         UpdateRailFilterStatus();
         ApplyFilter();
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     [RelayCommand]
@@ -521,7 +650,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedSeriesFilter = null;
         UpdateRailFilterStatus();
         FilterMode = ComicFilterMode.All;
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     [RelayCommand]
@@ -531,7 +660,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedSeriesFilter = null;
         UpdateRailFilterStatus();
         FilterMode = ComicFilterMode.Untagged;
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     [RelayCommand]
@@ -541,7 +670,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedSeriesFilter = null;
         UpdateRailFilterStatus();
         FilterMode = ComicFilterMode.Modified;
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     [RelayCommand]
@@ -551,7 +680,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedSeriesFilter = null;
         UpdateRailFilterStatus();
         FilterMode = ComicFilterMode.Errors;
-        ActiveViewMode = MainWindowViewMode.Spreadsheet;
+        EnsureWorkspaceViewActive();
     }
 
     public void RefreshLastBatchJob()
@@ -675,6 +804,32 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
             return true;
         }).ToList();
 
+        filtered = CoverWallSortMode switch
+        {
+            CoverWallSortMode.Series => filtered
+                .OrderBy(c => string.IsNullOrWhiteSpace(c.Series) ? 1 : 0)
+                .ThenBy(c => c.Series ?? c.FileName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => ParseIssueSortKey(c.Number))
+                .ThenBy(c => c.FileName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            CoverWallSortMode.IssueNumber => filtered
+                .OrderBy(c => ParseIssueSortKey(c.Number))
+                .ThenBy(c => c.Series ?? c.FileName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => c.FileName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            CoverWallSortMode.Publisher => filtered
+                .OrderBy(c => string.IsNullOrWhiteSpace(c.Publisher) ? 1 : 0)
+                .ThenBy(c => c.Publisher ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => c.Series ?? c.FileName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => ParseIssueSortKey(c.Number))
+                .ToList(),
+            CoverWallSortMode.UntaggedFirst => filtered
+                .OrderByDescending(c => c.IsUntagged)
+                .ThenBy(c => c.FileName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            _ => filtered
+        };
+
         if (!DisplayedComics.SequenceEqual(filtered))
         {
             DisplayedComics.Clear();
@@ -685,6 +840,71 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         UpdateFilterStatus();
+
+        if (IsCoverWallView)
+        {
+            StartCoverWallThumbnailLoad();
+        }
+    }
+
+    private static double ParseIssueSortKey(string? number)
+    {
+        if (string.IsNullOrWhiteSpace(number)) return double.MaxValue;
+        return double.TryParse(number.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double val)
+            ? val
+            : double.MaxValue;
+    }
+
+    public void StartCoverWallThumbnailLoad()
+    {
+        _coverWallCts?.Cancel();
+        _coverWallCts?.Dispose();
+        _coverWallCts = new CancellationTokenSource();
+        var ct = _coverWallCts.Token;
+
+        var itemsToLoad = DisplayedComics
+            .Where(c => c.CoverImage == null && !c.HasReadError && !string.IsNullOrEmpty(c.FilePath))
+            .ToList();
+
+        if (itemsToLoad.Count == 0) return;
+
+        _ = Task.Run(async () =>
+        {
+            using var semaphore = new SemaphoreSlim(4, 4);
+            var tasks = itemsToLoad.Select(async comic =>
+            {
+                try
+                {
+                    await semaphore.WaitAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        if (ct.IsCancellationRequested) return;
+                        var (bitmap, hash) = await _coverService.LoadCoverWithHashAsync(comic.FilePath, ct).ConfigureAwait(false);
+                        if (bitmap != null && !ct.IsCancellationRequested)
+                        {
+                            await Dispatcher.UIThread.InvokeAsync(() =>
+                            {
+                                comic.CoverImage = bitmap;
+                                comic.CoverHash = hash;
+                            });
+                        }
+                    }
+                    finally
+                    {
+                        semaphore.Release();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.LogDebug($"[CoverWall] Failed to load thumbnail for '{comic.FileName}': {ex.Message}");
+                }
+            });
+
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+        }, ct);
     }
 
     private void UpdateFilterStatus()
@@ -1331,6 +1551,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         _coverLoadCts?.Cancel();
         _coverLoadCts?.Dispose();
         _coverLoadCts = null;
+
+        _coverWallCts?.Cancel();
+        _coverWallCts?.Dispose();
+        _coverWallCts = null;
 
         _saveCts?.Cancel();
         _saveCts?.Dispose();

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **CLI Backup & Batch Rollback Subcommands**: Added `backup list [archivePath] [--limit <n>]`, `backup restore <archivePath> [--id <snapshotId>] [--dry-run]`, `batch list [--limit <n>]`, and `batch rollback <batchJobId>` subcommands to `InkTag.Cli` with standard and `--json` outputs, provenance metadata, and `redoBatchJobId` support. Resolves [#42](https://github.com/aurora7795/InkTag/issues/42).
+- **GUI View Mode & Rail State Persistence**: Added `LastActiveViewMode` and `IsRailVisible` to `AppSettings` and wired `MainWindowViewModel` to restore and persist the user's active view mode and Library Navigation Rail visibility across sessions. Resolves [#41](https://github.com/aurora7795/InkTag/issues/41).
+- **Cover Wall Visual Gallery View (Exploration B)**: Added `🖼️ Cover Wall` as a 3rd view mode in `MainWindow` alongside Overview and Library Grid, featuring cached cover thumbnails, status ribbons (`UNTAGGED`, `MODIFIED`, `CBR`, `ERROR`), a card size zoom slider (`120px–360px`), quick sorting (`Default`, `Series`, `IssueNumber`, `Publisher`, `UntaggedFirst`), per-card quick actions (`Auto-Tag`, `Inspect`, `Open`), and seamless Library Rail & Inspector Drawer integration. Resolves [#43](https://github.com/aurora7795/InkTag/issues/43).
+
 ---
 
 ## [0.15.0] - 2026-11-27

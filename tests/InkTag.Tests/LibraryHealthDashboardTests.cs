@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using InkTag.Core;
 using InkTag.Core.Backup;
+using InkTag.Core.Configuration;
 using InkTag.Gui.ViewModels;
 using Xunit;
 
@@ -29,6 +30,9 @@ public class LibraryHealthDashboardTests : IDisposable
         }
     }
 
+    private MainWindowViewModel CreateViewModel() =>
+        new MainWindowViewModel(new AppSettingsService(Path.Combine(_testBackupDir, "settings.json")));
+
     private ComicItemViewModel CreateTestComic(string title, string series, string publisher, bool isUntagged = false, bool hasError = false)
     {
         var model = new ComicInfo
@@ -54,7 +58,7 @@ public class LibraryHealthDashboardTests : IDisposable
     [Fact]
     public void ViewModes_SwitchBetweenOverviewAndSpreadsheet()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
 
         // Default should be Overview
         Assert.Equal(MainWindowViewMode.Overview, vm.ActiveViewMode);
@@ -77,7 +81,7 @@ public class LibraryHealthDashboardTests : IDisposable
     [Fact]
     public void NavRail_TogglesVisibility()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
 
         Assert.True(vm.IsRailVisible);
 
@@ -91,7 +95,7 @@ public class LibraryHealthDashboardTests : IDisposable
     [Fact]
     public void HealthMetrics_CalculatesTaggedUntaggedModifiedAndErrorsAccurately()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
 
         var c1 = CreateTestComic("Issue 1", "Sandman", "DC/Vertigo"); // Tagged
         var c2 = CreateTestComic("Issue 2", "Sandman", "DC/Vertigo"); // Tagged
@@ -125,7 +129,7 @@ public class LibraryHealthDashboardTests : IDisposable
     [Fact]
     public void NavRail_PopulatesPublisherAndSeriesGroups()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
 
         vm.Comics.Add(CreateTestComic("Issue 1", "Spawn", "Image"));
         vm.Comics.Add(CreateTestComic("Issue 2", "Spawn", "Image"));
@@ -151,7 +155,7 @@ public class LibraryHealthDashboardTests : IDisposable
     [Fact]
     public void NavRail_FilterBySeriesAndPublisher_AppliesFilterAndBreadcrumbs()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
 
         vm.Comics.Add(CreateTestComic("Issue 1", "Spawn", "Image"));
         vm.Comics.Add(CreateTestComic("Issue 2", "Spawn", "Image"));
@@ -190,7 +194,7 @@ public class LibraryHealthDashboardTests : IDisposable
     [Fact]
     public void NeedsAttentionItems_GathersIssuesAndSupportsInspect()
     {
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
 
         var normal = CreateTestComic("Issue 1", "Spawn", "Image");
         var untagged = CreateTestComic("Unknown", "Unknown", "Unknown", isUntagged: true);
@@ -234,7 +238,7 @@ public class LibraryHealthDashboardTests : IDisposable
             operationType: "BulkAutoTag",
             batchJobId: batchId);
 
-        var vm = new MainWindowViewModel();
+        var vm = CreateViewModel();
         vm.RefreshLastBatchJob();
 
         Assert.True(vm.HasLastBatchJob);

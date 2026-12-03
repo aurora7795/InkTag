@@ -17,6 +17,31 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Issues #41, #42, #43]: View/Rail Persistence, CLI Backup/Batch Subcommands, & Cover Wall Gallery
+* **Branch / Commit:** `feat/issue-41-42-43-views-cover-wall-cli-backup`
+* **Date Added:** 2026-12-03
+* **Target Subsystems:** `InkTag.Core` (`AppSettings`), `InkTag.Gui` (`MainWindow`, `MainWindowViewModel`), `InkTag.Cli` (`CliApp`)
+* **Environment / OS:** macOS / Linux / Windows
+* **Goal:** Verify view mode and Library Rail persistence across restarts, Cover Wall visual gallery rendering/zoom/sorting/actions, and CLI backup/batch subcommands.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Verify View Mode & Rail State Persistence - #41):**
+  1. Launch InkTag GUI, switch to **Cover Wall** (or **Library Grid**), and collapse the Library Navigation Rail.
+  2. Quit and relaunch InkTag GUI.
+  3. Verify the application opens directly in the previously selected view mode with the Library Rail collapsed.
+- [ ] **Step 2 (Verify Cover Wall Gallery View - #43):**
+  1. Open a comic folder and switch to **🖼️ Cover Wall** in the top tabbar.
+  2. Verify cover thumbnails load asynchronously with `UNTAGGED` / `MODIFIED` / `CBR` status badges.
+  3. Drag the **Card Size** zoom slider from `120px` to `360px` and verify cards resize smoothly.
+  4. Change the **Sort** dropdown (`Series`, `IssueNumber`, `Publisher`, `UntaggedFirst`) and verify cards reorder.
+  5. Click a card to verify it binds to the Inspector Drawer (`ActiveComic`), and test the per-card **Auto-Tag**, **Inspect**, and **Open** buttons.
+- [ ] **Step 3 (Verify CLI Backup & Batch Subcommands - #42):**
+  1. Run `inktag backup list --json` and `inktag batch list --json` against a directory with recent edits.
+  2. Run `inktag backup restore <archivePath> --dry-run` and `inktag backup restore <archivePath>` to verify single-file restoration.
+  3. Run `inktag batch rollback <batchJobId> --json` and verify `redoBatchJobId` is returned and can reverse the rollback.
+
+* **Expected Result:** Layout preferences persist across restarts, Cover Wall renders and interacts smoothly with the rail and inspector, and CLI backup/batch commands work in both text and JSON modes.
+
 ### [Issues #54 & #56]: MCP & Core Security Hardening Verification
 * **Branch / Commit:** `fix/issue-54-56-security-hardening`
 * **Date Added:** 2026-11-26
