@@ -133,4 +133,68 @@ public class GuiLayoutAndCoverWallTests : IDisposable
         vm.FilterBySeries("Saga");
         Assert.Equal(MainWindowViewMode.CoverWall, vm.ActiveViewMode);
     }
+
+    [Fact]
+    public void MainWindowViewModel_ActiveComic_TogglesIsActiveOnSelectionChange()
+    {
+        var settingsService = new AppSettingsService(_settingsPath);
+        using var vm = new MainWindowViewModel(settingsService);
+
+        var c1 = new ComicItemViewModel("/tmp/1.cbz", new ComicInfo { Series = "Batman", Number = "1" }, true);
+        var c2 = new ComicItemViewModel("/tmp/2.cbz", new ComicInfo { Series = "Batman", Number = "2" }, true);
+        vm.Comics.Add(c1);
+        vm.Comics.Add(c2);
+
+        vm.SelectCoverCard(c1);
+        Assert.True(c1.IsActive);
+        Assert.False(c2.IsActive);
+
+        vm.SelectCoverCard(c2);
+        Assert.False(c1.IsActive);
+        Assert.True(c2.IsActive);
+
+        vm.ActiveComic = null;
+        Assert.False(c2.IsActive);
+    }
+
+    [Fact]
+    public void ComicItemViewModel_LastMatchConfidence_FormatsCoverMatchBadge()
+    {
+        var comic = new ComicItemViewModel("/tmp/1.cbz", new ComicInfo { Series = "Saga" }, true);
+
+        Assert.False(comic.HasMatchConfidence);
+        Assert.Equal(string.Empty, comic.MatchConfidenceBadgeText);
+
+        comic.LastMatchConfidence = 0.942;
+        Assert.True(comic.HasMatchConfidence);
+        Assert.Equal("Cover 94%", comic.MatchConfidenceBadgeText);
+
+        comic.LastMatchConfidence = null;
+        Assert.False(comic.HasMatchConfidence);
+    }
+
+    [Fact]
+    public void MainWindowViewModel_CoverWallRows_ChunksAndReflowsOnViewportOrCardWidthChange()
+    {
+        var settingsService = new AppSettingsService(_settingsPath);
+        using var vm = new MainWindowViewModel(settingsService);
+
+        for (int i = 1; i <= 10; i++)
+        {
+            vm.Comics.Add(new ComicItemViewModel($"/tmp/{i}.cbz", new ComicInfo { Series = "X-Men", Number = i.ToString() }, true));
+        }
+
+        // Viewport 800px with 180px card + 12px spacing => floor(812 / 192) = 4 columns => 3 rows (4, 4, 2)
+        vm.UpdateCoverWallViewportWidth(800);
+        Assert.Equal(4, vm.CoverWallColumns);
+        Assert.Equal(3, vm.CoverWallRows.Count);
+        Assert.Equal(4, vm.CoverWallRows[0].Count);
+        Assert.Equal(2, vm.CoverWallRows[2].Count);
+
+        // Zoom in to 300px card => floor(812 / 312) = 2 columns => 5 rows of 2
+        vm.CoverCardWidth = 300;
+        Assert.Equal(2, vm.CoverWallColumns);
+        Assert.Equal(5, vm.CoverWallRows.Count);
+        Assert.Equal(2, vm.CoverWallRows[4].Count);
+    }
 }

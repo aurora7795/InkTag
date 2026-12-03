@@ -108,22 +108,20 @@ jobs:
 
       - name: Pack macOS Release with Velopack
         run: |
+          cp publish/osx-arm64-mcp/InkTag.Mcp publish/osx-arm64/InkTag.Mcp
+          chmod +x publish/osx-arm64/InkTag.Gui publish/osx-arm64/InkTag.Mcp
           VERSION="${GITHUB_REF_NAME#v}"
-          vpk pack --packId InkTagDesktop --packVersion $VERSION --packDir publish/osx-arm64 --mainExe InkTag.Gui --icon InkTag.icns -o releases-osx
+          vpk pack --packId InkTagDesktop --packVersion $VERSION --packDir publish/osx-arm64 --mainExe InkTag.Gui --icon InkTag.icns --plist packaging/Info.plist -o releases-osx
 
-      - name: Assemble InkTag.app Bundle
+      - name: Extract Velopack-managed InkTag.app Bundle
         run: |
-          mkdir -p InkTag.app/Contents/MacOS
-          mkdir -p InkTag.app/Contents/Resources
-          cp -r publish/osx-arm64/* InkTag.app/Contents/MacOS/
-          cp -r publish/osx-arm64-mcp/InkTag.Mcp InkTag.app/Contents/MacOS/InkTag.Mcp
-          cp packaging/Info.plist InkTag.app/Contents/Info.plist
-          cp InkTag.icns InkTag.app/Contents/Resources/InkTag.icns
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "$VERSION" > InkTag.app/Contents/Resources/sq.version
-          echo "$VERSION" > InkTag.app/Contents/MacOS/sq.version
+          mkdir -p dmg-staging
+          PORTABLE_ZIP=$(ls releases-osx/*Portable.zip | head -n 1)
+          ditto -xk "$PORTABLE_ZIP" dmg-staging/
+          APP_PATH=$(find dmg-staging -maxdepth 2 -name "*.app" | head -n 1)
+          mv "$APP_PATH" InkTag.app
           chmod +x InkTag.app/Contents/MacOS/InkTag.Gui
-          chmod +x InkTag.app/Contents/MacOS/InkTag.Mcp
+          chmod +x InkTag.app/Contents/MacOS/InkTag.Mcp || true
 
       - name: Ad-hoc Sign InkTag.app
         run: codesign --force --deep -s - InkTag.app
@@ -165,12 +163,7 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fuse libfuse2 wget
-
-      - name: Download linuxdeploy
-        run: |
-          wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          chmod +x linuxdeploy-x86_64.AppImage
+          sudo apt-get install -y fuse libfuse2
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
@@ -194,35 +187,16 @@ jobs:
       - name: Install Velopack vpk tool
         run: dotnet tool install -g vpk
 
-      - name: Generate sq.version for Linux
+      - name: Pack Linux Release with Velopack (AppImage + Update Feed)
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "$VERSION" > publish/linux-x64/sq.version
-
-      - name: Pack Linux Release with Velopack
-        run: |
+          cp publish/linux-x64-mcp/InkTag.Mcp publish/linux-x64/InkTag.Mcp
+          rm -f publish/linux-x64/libcoreclrtraceptprovider.so
+          chmod +x publish/linux-x64/InkTag.Gui publish/linux-x64/InkTag.Mcp
           VERSION="${GITHUB_REF_NAME#v}"
           vpk pack --packId InkTagDesktop --packVersion $VERSION --packDir publish/linux-x64 --mainExe InkTag.Gui --icon packaging/inktag.png -o releases-linux
-
-      - name: Assemble AppDir and Package AppImage
-        env:
-          VERSION: ${{ github.ref_name }}
-        run: |
-          mkdir -p AppDir/usr/bin
-          cp -r publish/linux-x64/* AppDir/usr/bin/
-          cp -r publish/linux-x64-mcp/InkTag.Mcp AppDir/usr/bin/InkTag.Mcp
-          rm -f AppDir/usr/bin/libcoreclrtraceptprovider.so
-          VERSION_CLEAN="${GITHUB_REF_NAME#v}"
-          echo "$VERSION_CLEAN" > AppDir/usr/bin/sq.version
-          chmod +x AppDir/usr/bin/InkTag.Gui
-          chmod +x AppDir/usr/bin/InkTag.Mcp
-          NO_STRIP=1 ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
-            --appdir AppDir \
-            --desktop-file packaging/inktag.desktop \
-            --icon-file packaging/inktag.png \
-            --executable AppDir/usr/bin/InkTag.Gui \
-            --output appimage
-          mv InkTag*.AppImage InkTag-Linux-x86_64.AppImage
+          APPIMAGE_PATH=$(ls releases-linux/*.AppImage | head -n 1)
+          cp "$APPIMAGE_PATH" InkTag-Linux-x86_64.AppImage
+          chmod +x InkTag-Linux-x86_64.AppImage
 
       - name: Upload Linux Artifacts
         uses: actions/upload-artifact@v4

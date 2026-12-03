@@ -17,6 +17,30 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Issues #49, #16, #62, #63]: Status Bar Cancel Anchor, Cover Wall Virtualization/Selection/Badges, & Velopack Updater
+* **Branch / Commit:** `fix/issues-49-16-62-63-64`
+* **Date Added:** 2026-12-03
+* **Target Subsystems:** `InkTag.Gui` (`MainWindow`, `MainWindowViewModel`, `ComicItemViewModel`, `UpdateService`), `.github/workflows/release.yml`
+* **Environment / OS:** macOS / Linux / Windows
+* **Goal:** Verify fixed status bar cancel button position during scans, Cover Wall virtualization/active-card highlight/`Cover X%` badge, and Velopack in-place updates on tagged releases.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Verify Fixed Cancel Button Position - #49):**
+  1. Open a folder with 500+ comics to trigger a directory scan.
+  2. Observe the `✕ Cancel` button in the bottom status bar while filenames stream rapidly in `ProgressText`.
+  3. Verify `✕ Cancel` stays stationary immediately to the right of the progress bar and clicking it cancels the scan cleanly.
+- [ ] **Step 2 (Verify Cover Wall Active Highlight, Confidence Badge, & Virtualization - #62, #63):**
+  1. Switch to **🖼️ Cover Wall** on a large library (or 200+ comics) and scroll up/down rapidly.
+  2. Verify scrolling is smooth, thumbnails load for visible rows without stalling, and dragging the **Card Size** slider (`120px–360px`) reflows columns cleanly.
+  3. Click a card and verify it displays a clear accent border (`AppAccentBrush`, `2px`) that moves when selecting another card.
+  4. Auto-tag a comic via **Auto-Tag** / **Series Search Wizard** / **Bulk Scrape** and verify the `Cover X%` badge appears on its Cover Wall card.
+- [ ] **Step 3 (Verify Velopack In-Place Update on macOS & Linux AppImage - #16):**
+  1. On a tagged release build (`v*.*.*`), launch the packaged `InkTag.app` (macOS) or `InkTag-Linux-x86_64.AppImage` (Linux) when a newer release exists.
+  2. Click **Help → Check for Updates** and **Install & Restart Update**.
+  3. Verify the update downloads and applies in-place with automatic restart rather than falling back to the browser.
+
+* **Expected Result:** Status bar cancel button remains fixed, Cover Wall virtualizes smoothly with active highlight and `Cover X%` badges, and Velopack in-place updates succeed on tagged macOS/Linux builds.
+
 ### [Issues #41, #42, #43]: View/Rail Persistence, CLI Backup/Batch Subcommands, & Cover Wall Gallery
 * **Branch / Commit:** `feat/issue-41-42-43-views-cover-wall-cli-backup`
 * **Date Added:** 2026-12-03

@@ -32,6 +32,19 @@ public partial class ComicItemViewModel : ObservableValidator
     private bool _isDirty;
 
     [ObservableProperty]
+    private bool _isActive;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMatchConfidence))]
+    [NotifyPropertyChangedFor(nameof(MatchConfidenceBadgeText))]
+    private double? _lastMatchConfidence;
+
+    public bool HasMatchConfidence => LastMatchConfidence.HasValue && LastMatchConfidence.Value > 0.0;
+    public string MatchConfidenceBadgeText => HasMatchConfidence
+        ? $"Cover {(int)Math.Round(LastMatchConfidence!.Value * 100)}%"
+        : string.Empty;
+
+    [ObservableProperty]
     private Bitmap? _coverImage;
 
     [ObservableProperty]

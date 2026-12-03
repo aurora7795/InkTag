@@ -75,15 +75,23 @@ public static class UpdateService
     }
 
     /// <summary>
-    /// Checks if the application is running in installed mode (Velopack installed, Linux AppImage, or macOS .app bundle).
+    /// Checks if the application is running in an installed Velopack-managed environment.
+    /// When an <see cref="UpdateManager"/> is provided, its <see cref="UpdateManager.IsInstalled"/>
+    /// property is authoritative so non-Velopack bundles cleanly fall back to GitHub Releases.
     /// </summary>
     public static bool IsInstalledMode(UpdateManager? manager = null)
     {
-        try
+        if (manager != null)
         {
-            if (manager != null && manager.IsInstalled) return true;
+            try
+            {
+                return manager.IsInstalled;
+            }
+            catch
+            {
+                return false;
+            }
         }
-        catch { }
 
         string baseDir = AppDomain.CurrentDomain.BaseDirectory;
         string sqPath = System.IO.Path.Combine(baseDir, "sq.version");
