@@ -535,6 +535,29 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainWindowViewModel vm) vm.ShowSpreadsheetViewCommand.Execute(null);
     }
+    private void NativeShowCoverWall_Click(object? sender, EventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm) vm.ShowCoverWallViewCommand.Execute(null);
+    }
+
+    private void CoverCard_PointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm &&
+            sender is Avalonia.Controls.Control { DataContext: ComicItemViewModel comic })
+        {
+            vm.SelectCoverCard(comic);
+        }
+    }
+
+    private void CoverCardAutoTag_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm &&
+            sender is Avalonia.Controls.Control { DataContext: ComicItemViewModel comic })
+        {
+            vm.ActiveComic = comic;
+            ScrapeMetadata_Click(sender, e);
+        }
+    }
     private void NativeToggleDebugLogging_Click(object? sender, EventArgs e) => ToggleDebugLogging_Click(sender, new RoutedEventArgs());
     private void NativeThemeSystem_Click(object? sender, EventArgs e) => ThemeSystem_Click(sender, new RoutedEventArgs());
     private void NativeThemeDark_Click(object? sender, EventArgs e) => ThemeDark_Click(sender, new RoutedEventArgs());

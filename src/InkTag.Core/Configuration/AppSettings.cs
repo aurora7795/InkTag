@@ -31,6 +31,10 @@ public class AppSettings
     public bool WriteTaggingAttributionToNotes { get; set; } = true;
     public bool ConfirmCbrToCbzConversion { get; set; } = true;
 
+    // UI Layout Persistence (#41)
+    public string LastActiveViewMode { get; set; } = "Overview";
+    public bool IsRailVisible { get; set; } = true;
+
     // Komga Server Settings
     public string KomgaServerUrl { get; set; } = string.Empty;
     public string KomgaApiKey { get; set; } = string.Empty;

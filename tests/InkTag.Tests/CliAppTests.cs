@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using InkTag.Cli;
 using InkTag.Core;
+using InkTag.Core.Backup;
 using SharpCompress.Common;
 using SharpCompress.Writers;
 using SharpCompress.Writers.Zip;
@@ -377,5 +378,161 @@ public class CliAppTests
         {
             if (File.Exists(cbz)) File.Delete(cbz);
         }
+    }
+}
+
+[Collection("ProcessStateTests")]
+public class CliBackupAndBatchTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly string _backupDir;
+
+    public CliBackupAndBatchTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"inktag_cli_backup_test_{Guid.NewGuid():N}");
+        _backupDir = Path.Combine(_tempDir, "backups");
+        Directory.CreateDirectory(_tempDir);
+        Directory.CreateDirectory(_backupDir);
+        MetadataBackupService.SetGlobalCustomBackupDirectory(_backupDir);
+    }
+
+    public void Dispose()
+    {
+        MetadataBackupService.SetGlobalCustomBackupDirectory(null);
+        if (Directory.Exists(_tempDir))
+        {
+            try { Directory.Delete(_tempDir, true); } catch { }
+        }
+    }
+
+    private string CreateTestCbz(string filename, string title, string series, string number)
+    {
+        string cbzPath = Path.Combine(_tempDir, filename);
+        string imgPath = Path.Combine(_tempDir, $"{Guid.NewGuid():N}.jpg");
+        try
+        {
+            using (var bitmap = new SKBitmap(32, 48))
+            using (var canvas = new SKCanvas(bitmap))
+            {
+                canvas.Clear(SKColors.White);
+                using var image = SKImage.FromBitmap(bitmap);
+                using var data = image.Encode(SKEncodedImageFormat.Jpeg, 85);
+                File.WriteAllBytes(imgPath, data.ToArray());
+            }
+
+            using var fs = File.OpenWrite(cbzPath);
+            using var writer = new ZipWriter(fs, new ZipWriterOptions(CompressionType.Deflate));
+            writer.Write("001_cover.jpg", imgPath);
+
+            var comicInfo = new ComicInfo { Title = title, Series = series, Number = number };
+            string xmlPath = Path.Combine(_tempDir, $"{Guid.NewGuid():N}.xml");
+            using (var xmlFs = File.OpenWrite(xmlPath))
+            {
+                new System.Xml.Serialization.XmlSerializer(typeof(ComicInfo)).Serialize(xmlFs, comicInfo);
+            }
+            writer.Write("ComicInfo.xml", xmlPath);
+            File.Delete(xmlPath);
+
+            return cbzPath;
+        }
+        finally
+        {
+            if (File.Exists(imgPath)) File.Delete(imgPath);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_BackupListAndRestore_WorksWithJsonAndText()
+    {
+        string cbz = CreateTestCbz("issue1.cbz", "Original Title", "Original Series", "1");
+        var editor = new MetadataEditor();
+        editor.EditMetadata(cbz, c => c.Title = "Modified Title", changeReason: "CliTestUpdate");
+
+        using var listOut = new StringWriter();
+        using var listErr = new StringWriter();
+        int listExit = await CliApp.RunAsync(new[] { "backup", "list", cbz, "--limit", "10", "--json" }, editor, listOut, listErr);
+
+        Assert.Equal(0, listExit);
+        using var listDoc = JsonDocument.Parse(listOut.ToString());
+        Assert.True(listDoc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(1, listDoc.RootElement.GetProperty("backupCount").GetInt32());
+        string backupId = listDoc.RootElement.GetProperty("backups")[0].GetProperty("id").GetString()!;
+        Assert.Equal("EditMetadata", listDoc.RootElement.GetProperty("backups")[0].GetProperty("operationType").GetString());
+        Assert.Equal("CliTestUpdate", listDoc.RootElement.GetProperty("backups")[0].GetProperty("changeReason").GetString());
+
+        using var dryOut = new StringWriter();
+        using var dryErr = new StringWriter();
+        int dryExit = await CliApp.RunAsync(new[] { "backup", "restore", cbz, "--id", backupId, "--dry-run", "--json" }, editor, dryOut, dryErr);
+        Assert.Equal(0, dryExit);
+        Assert.Equal("Modified Title", editor.ReadMetadata(cbz).Title);
+
+        using var restoreOut = new StringWriter();
+        using var restoreErr = new StringWriter();
+        int restoreExit = await CliApp.RunAsync(new[] { "backup", "restore", cbz, "--id", backupId, "--json" }, editor, restoreOut, restoreErr);
+
+        Assert.Equal(0, restoreExit);
+        using var restoreDoc = JsonDocument.Parse(restoreOut.ToString());
+        Assert.True(restoreDoc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Original Title", restoreDoc.RootElement.GetProperty("currentMetadata").GetProperty("title").GetString());
+        Assert.Equal("Original Title", editor.ReadMetadata(cbz).Title);
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchListAndRollback_RestoresAllFilesAndReturnsRedoBatchJobId()
+    {
+        string cbz1 = CreateTestCbz("batch1.cbz", "Orig 1", "Batch Series", "1");
+        string cbz2 = CreateTestCbz("batch2.cbz", "Orig 2", "Batch Series", "2");
+        var editor = new MetadataEditor();
+        string batchId = $"batch_test_{Guid.NewGuid():N}";
+
+        editor.EditMetadata(cbz1, c => c.Title = "New 1", batchJobId: batchId, changeReason: "BulkScrape");
+        editor.EditMetadata(cbz2, c => c.Title = "New 2", batchJobId: batchId, changeReason: "BulkScrape");
+
+        using var listOut = new StringWriter();
+        using var listErr = new StringWriter();
+        int listExit = await CliApp.RunAsync(new[] { "batch", "list", "--limit", "5", "--json" }, editor, listOut, listErr);
+
+        Assert.Equal(0, listExit);
+        using var listDoc = JsonDocument.Parse(listOut.ToString());
+        Assert.True(listDoc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(1, listDoc.RootElement.GetProperty("batchCount").GetInt32());
+        Assert.Equal(batchId, listDoc.RootElement.GetProperty("batches")[0].GetProperty("batchJobId").GetString());
+
+        using var rbOut = new StringWriter();
+        using var rbErr = new StringWriter();
+        int rbExit = await CliApp.RunAsync(new[] { "batch", "rollback", batchId, "--json" }, editor, rbOut, rbErr);
+
+        Assert.Equal(0, rbExit);
+        using var rbDoc = JsonDocument.Parse(rbOut.ToString());
+        Assert.True(rbDoc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(2, rbDoc.RootElement.GetProperty("restoredCount").GetInt32());
+        Assert.Equal(0, rbDoc.RootElement.GetProperty("failedCount").GetInt32());
+        string? redoId = rbDoc.RootElement.GetProperty("redoBatchJobId").GetString();
+        Assert.False(string.IsNullOrEmpty(redoId));
+
+        Assert.Equal("Orig 1", editor.ReadMetadata(cbz1).Title);
+        Assert.Equal("Orig 2", editor.ReadMetadata(cbz2).Title);
+
+        // Verify redoBatchJobId can reverse the rollback from CLI
+        using var redoOut = new StringWriter();
+        using var redoErr = new StringWriter();
+        int redoExit = await CliApp.RunAsync(new[] { "batch", "rollback", redoId!, "--json" }, editor, redoOut, redoErr);
+        Assert.Equal(0, redoExit);
+        Assert.Equal("New 1", editor.ReadMetadata(cbz1).Title);
+        Assert.Equal("New 2", editor.ReadMetadata(cbz2).Title);
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchRollback_UnknownId_ReturnsErrorExitCode()
+    {
+        using var swOut = new StringWriter();
+        using var swErr = new StringWriter();
+
+        int exitCode = await CliApp.RunAsync(new[] { "batch", "rollback", "nonexistent_batch", "--json" }, null, swOut, swErr);
+
+        Assert.Equal(1, exitCode);
+        using var doc = JsonDocument.Parse(swOut.ToString());
+        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("nonexistent_batch", doc.RootElement.GetProperty("error").GetString());
     }
 }

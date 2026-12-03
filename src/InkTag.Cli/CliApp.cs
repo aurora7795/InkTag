@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using InkTag.Core;
+using InkTag.Core.Backup;
 using InkTag.Core.Configuration;
 using InkTag.Core.Renaming;
 using InkTag.Core.Scrapers;
@@ -20,7 +21,7 @@ public static class CliApp
     private static readonly HashSet<string> KnownCommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "read", "update", "scan", "cover", "strip-intro", "remove-page",
-        "schema", "scrape", "rename", "help", "--help", "-h"
+        "schema", "scrape", "rename", "backup", "batch", "help", "--help", "-h"
     };
 
     /// <summary>
@@ -918,7 +919,261 @@ public static class CliApp
         }));
         rootCommand.Add(renameCmd);
 
-        // 10. help
+        // 10. backup (list, restore)
+        var backupCmd = new Command("backup", "Inspects and restores pre-write metadata backup snapshots.");
+        var backupListCmd = new Command("list", "Lists recent metadata backup snapshots.");
+        var backupListPathArg = new Argument<string?>("archivePath")
+        {
+            Description = "Optional comic archive path to filter backup snapshots.",
+            Arity = ArgumentArity.ZeroOrOne
+        };
+        var backupListLimitOpt = new Option<int?>("--limit") { Description = "Maximum number of backup records to return (default: 50)." };
+        backupListCmd.Add(backupListPathArg);
+        backupListCmd.Add(backupListLimitOpt);
+
+        backupListCmd.SetAction(SafeAction(jsonOpt, verboseOpt, outWriter, errWriter, (parseResult) =>
+        {
+            string? archivePath = parseResult.GetValue(backupListPathArg);
+            int limit = parseResult.GetValue(backupListLimitOpt) ?? 50;
+            bool isJson = parseResult.GetValue(jsonOpt);
+
+            if (limit <= 0)
+            {
+                throw new ArgumentException("--limit must be greater than 0.");
+            }
+
+            var backupService = new MetadataBackupService();
+            var backups = backupService.ListBackups(archivePath, limit);
+
+            if (isJson)
+            {
+                var jsonOut = new
+                {
+                    success = true,
+                    backupCount = backups.Count,
+                    backups = backups.Select(b => new
+                    {
+                        id = b.Id,
+                        archivePath = b.ArchivePath,
+                        originalFileName = b.OriginalFileName,
+                        operationType = b.OperationType,
+                        timestamp = b.Timestamp,
+                        batchJobId = b.BatchJobId,
+                        sourceFileHash = b.SourceFileHash,
+                        coverDHash = b.CoverDHash,
+                        matchedThumbnailUrl = b.MatchedThumbnailUrl,
+                        matchConfidence = b.MatchConfidence,
+                        visualSimilarity = b.VisualSimilarity,
+                        changeReason = b.ChangeReason,
+                        fieldDiffs = b.FieldDiffs
+                    })
+                };
+                outWriter.WriteLine(JsonSerializer.Serialize(jsonOut, SerializerOptions));
+            }
+            else
+            {
+                if (backups.Count == 0)
+                {
+                    outWriter.WriteLine("No backup snapshots found.");
+                }
+                else
+                {
+                    outWriter.WriteLine($"Found {backups.Count} backup snapshot(s):\n");
+                    foreach (var b in backups)
+                    {
+                        string batchInfo = !string.IsNullOrEmpty(b.BatchJobId) ? $" | Batch: {b.BatchJobId}" : "";
+                        outWriter.WriteLine($"  [{b.Id}] {b.Timestamp} | {b.OperationType}{batchInfo}");
+                        outWriter.WriteLine($"     File: {b.ArchivePath}");
+                    }
+                }
+            }
+            return 0;
+        }));
+        backupCmd.Add(backupListCmd);
+
+        var backupRestoreCmd = new Command("restore", "Restores a comic archive's ComicInfo.xml metadata from a backup snapshot.");
+        var backupRestorePathArg = new Argument<string>("archivePath") { Description = "Path to comic archive (.cbz/.cbr)" };
+        var backupRestoreIdOpt = new Option<string?>("--id") { Description = "Specific backup snapshot ID (defaults to most recent for archive)." };
+        backupRestoreCmd.Add(backupRestorePathArg);
+        backupRestoreCmd.Add(backupRestoreIdOpt);
+
+        backupRestoreCmd.SetAction(SafeAction(jsonOpt, verboseOpt, outWriter, errWriter, (parseResult) =>
+        {
+            string archivePath = parseResult.GetValue(backupRestorePathArg)!;
+            string? snapshotId = parseResult.GetValue(backupRestoreIdOpt);
+            bool isJson = parseResult.GetValue(jsonOpt);
+            bool isDryRun = parseResult.GetValue(dryRunOpt);
+
+            var backupService = new MetadataBackupService();
+
+            if (isDryRun)
+            {
+                if (!File.Exists(archivePath))
+                {
+                    throw new FileNotFoundException($"Archive not found: '{archivePath}'");
+                }
+
+                MetadataBackupEntry? target = !string.IsNullOrEmpty(snapshotId)
+                    ? backupService.GetBackupEntry(snapshotId)
+                    : backupService.ListBackups(archivePath, 1).FirstOrDefault();
+
+                if (target == null)
+                {
+                    throw new InvalidOperationException($"No backup snapshot found for '{archivePath}'{(snapshotId != null ? $" with ID '{snapshotId}'" : "")}.");
+                }
+
+                if (isJson)
+                {
+                    outWriter.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        success = true,
+                        dryRun = true,
+                        archivePath,
+                        backupId = target.Id,
+                        operationType = target.OperationType,
+                        timestamp = target.Timestamp
+                    }, SerializerOptions));
+                }
+                else
+                {
+                    outWriter.WriteLine($"[DRY RUN] Would restore '{Path.GetFileName(archivePath)}' from backup '{target.Id}' ({target.Timestamp}).");
+                }
+                return 0;
+            }
+
+            bool restored = backupService.RestoreBackup(archivePath, snapshotId);
+            var metadata = editor.ReadMetadata(archivePath);
+
+            if (isJson)
+            {
+                var jsonOut = new
+                {
+                    success = restored,
+                    archivePath,
+                    backupId = snapshotId,
+                    message = restored
+                        ? "Metadata successfully restored from backup snapshot."
+                        : "Failed to restore metadata from backup snapshot.",
+                    currentMetadata = new
+                    {
+                        title = metadata.Title,
+                        series = metadata.Series,
+                        number = metadata.Number,
+                        year = metadata.Year,
+                        writer = metadata.Writer
+                    }
+                };
+                outWriter.WriteLine(JsonSerializer.Serialize(jsonOut, SerializerOptions));
+            }
+            else
+            {
+                outWriter.WriteLine($"Successfully restored metadata for '{Path.GetFileName(archivePath)}' from backup{(snapshotId != null ? $" '{snapshotId}'" : "")}.");
+            }
+            return restored ? 0 : 1;
+        }));
+        backupCmd.Add(backupRestoreCmd);
+        rootCommand.Add(backupCmd);
+
+        // 11. batch (list, rollback)
+        var batchCmd = new Command("batch", "Lists and atomically rolls back multi-file batch operations.");
+        var batchListCmd = new Command("list", "Lists recent multi-file batch jobs.");
+        var batchListLimitOpt = new Option<int?>("--limit") { Description = "Maximum number of batch jobs to return (default: 20)." };
+        batchListCmd.Add(batchListLimitOpt);
+
+        batchListCmd.SetAction(SafeAction(jsonOpt, verboseOpt, outWriter, errWriter, (parseResult) =>
+        {
+            int limit = parseResult.GetValue(batchListLimitOpt) ?? 20;
+            bool isJson = parseResult.GetValue(jsonOpt);
+
+            if (limit <= 0)
+            {
+                throw new ArgumentException("--limit must be greater than 0.");
+            }
+
+            var backupService = new MetadataBackupService();
+            var batches = backupService.ListBatchJobs(limit);
+
+            if (isJson)
+            {
+                var jsonOut = new
+                {
+                    success = true,
+                    batchCount = batches.Count,
+                    batches = batches.Select(b => new
+                    {
+                        batchJobId = b.BatchJobId,
+                        timestamp = b.Timestamp,
+                        operationType = b.OperationType,
+                        totalBackups = b.TotalBackups,
+                        affectedFiles = b.AffectedFiles
+                    })
+                };
+                outWriter.WriteLine(JsonSerializer.Serialize(jsonOut, SerializerOptions));
+            }
+            else
+            {
+                if (batches.Count == 0)
+                {
+                    outWriter.WriteLine("No batch jobs found.");
+                }
+                else
+                {
+                    outWriter.WriteLine($"Found {batches.Count} batch job(s):\n");
+                    foreach (var b in batches)
+                    {
+                        outWriter.WriteLine($"  [{b.BatchJobId}] {b.Timestamp} | {b.OperationType} | {b.AffectedFiles.Count} file(s)");
+                    }
+                }
+            }
+            return 0;
+        }));
+        batchCmd.Add(batchListCmd);
+
+        var batchRollbackCmd = new Command("rollback", "Atomically rolls back a multi-file batch job with an automatic redo point.");
+        var batchRollbackIdArg = new Argument<string>("batchJobId") { Description = "Unique Batch Job ID to roll back." };
+        batchRollbackCmd.Add(batchRollbackIdArg);
+
+        batchRollbackCmd.SetAction(SafeAction(jsonOpt, verboseOpt, outWriter, errWriter, (parseResult) =>
+        {
+            string batchJobId = parseResult.GetValue(batchRollbackIdArg)!;
+            bool isJson = parseResult.GetValue(jsonOpt);
+
+            var backupService = new MetadataBackupService();
+            var report = backupService.RestoreBatchJob(batchJobId);
+
+            if (isJson)
+            {
+                var jsonOut = new
+                {
+                    success = report.Failed == 0,
+                    batchJobId = report.BatchJobId,
+                    redoBatchJobId = report.RedoBatchJobId,
+                    totalFiles = report.Total,
+                    restoredCount = report.Restored,
+                    failedCount = report.Failed,
+                    restoredFiles = report.RestoredFiles,
+                    failures = report.Failures.Select(f => new { path = f.Path, error = f.Error })
+                };
+                outWriter.WriteLine(JsonSerializer.Serialize(jsonOut, SerializerOptions));
+            }
+            else
+            {
+                outWriter.WriteLine($"Rolled back batch '{report.BatchJobId}': {report.Restored}/{report.Total} restored, {report.Failed} failed.");
+                if (!string.IsNullOrEmpty(report.RedoBatchJobId))
+                {
+                    outWriter.WriteLine($"Redo Batch Job ID: {report.RedoBatchJobId}");
+                }
+                foreach (var failure in report.Failures)
+                {
+                    errWriter.WriteLine($"  Failed: {failure.Path} ({failure.Error})");
+                }
+            }
+            return report.Failed == 0 ? 0 : 1;
+        }));
+        batchCmd.Add(batchRollbackCmd);
+        rootCommand.Add(batchCmd);
+
+        // 12. help
         var helpCmd = new Command("help", "Displays help information.");
         helpCmd.SetAction(SafeAction(jsonOpt, verboseOpt, outWriter, errWriter, (parseResult) =>
         {
@@ -947,6 +1202,10 @@ public static class CliApp
                 new { name = "cover <file> [--page <n>] [--output <image-path>]", description = "Extracts front cover or specific page image from archive." },
                 new { name = "strip-intro <file|dir> [--dry-run]", description = "Strips the first page (provider/scanner title page) from archive(s)." },
                 new { name = "remove-page <file> --index <n> [--dry-run]", description = "Removes a specific page by 0-based index from archive." },
+                new { name = "backup list [archivePath] [--limit <n>]", description = "Lists recent metadata backup snapshots with provenance metadata." },
+                new { name = "backup restore <archivePath> [--id <snapshotId>]", description = "Restores an archive's ComicInfo.xml from a backup snapshot." },
+                new { name = "batch list [--limit <n>]", description = "Lists recent multi-file batch jobs and affected file counts." },
+                new { name = "batch rollback <batchJobId>", description = "Atomically rolls back a multi-file batch job with a redo point." },
                 new { name = "schema", description = "Prints JSON Schema for ComicInfo metadata objects." }
             },
             globalFlags = new[]
