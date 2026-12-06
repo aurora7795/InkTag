@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **CLI Shell Autocompletion (`completion` subcommand)**: Added `inktag completion <bash|zsh|fish|powershell>` (`CompletionGenerator`) to generate shell autocompletion scripts covering subcommands, options, and `.cbz`/`.cbr` file arguments. Resolves [#46](https://github.com/aurora7795/InkTag/issues/46).
 - **Cover Wall Active-Card Highlight & Match Confidence Badge**: Added reactive `IsActive` border highlighting (`AppAccentBrush`) on the selected Cover Wall card and surfaced `LastMatchConfidence` as a `Cover X%` badge after single-issue, series-wizard, or bulk auto-tagging. Resolves [#63](https://github.com/aurora7795/InkTag/issues/63).
 - **CLI Backup & Batch Rollback Subcommands**: Added `backup list [archivePath] [--limit <n>]`, `backup restore <archivePath> [--id <snapshotId>] [--dry-run]`, `batch list [--limit <n>]`, and `batch rollback <batchJobId>` subcommands to `InkTag.Cli` with standard and `--json` outputs, provenance metadata, and `redoBatchJobId` support. Resolves [#42](https://github.com/aurora7795/InkTag/issues/42).
 - **GUI View Mode & Rail State Persistence**: Added `LastActiveViewMode` and `IsRailVisible` to `AppSettings` and wired `MainWindowViewModel` to restore and persist the user's active view mode and Library Navigation Rail visibility across sessions. Resolves [#41](https://github.com/aurora7795/InkTag/issues/41).

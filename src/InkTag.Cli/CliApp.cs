@@ -21,7 +21,7 @@ public static class CliApp
     private static readonly HashSet<string> KnownCommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "read", "update", "scan", "cover", "strip-intro", "remove-page",
-        "schema", "scrape", "rename", "backup", "batch", "help", "--help", "-h"
+        "schema", "scrape", "rename", "backup", "batch", "completion", "help", "--help", "-h"
     };
 
     /// <summary>
@@ -1173,7 +1173,20 @@ public static class CliApp
         batchCmd.Add(batchRollbackCmd);
         rootCommand.Add(batchCmd);
 
-        // 12. help
+        // 12. completion
+        var completionCmd = new Command("completion", "Generates shell autocompletion scripts for bash, zsh, fish, or PowerShell.");
+        var shellArg = new Argument<string>("shell") { Description = "Target shell: bash, zsh, fish, or powershell." };
+        completionCmd.Add(shellArg);
+        completionCmd.SetAction(SafeAction(jsonOpt, verboseOpt, outWriter, errWriter, (parseResult) =>
+        {
+            string shell = parseResult.GetValue(shellArg) ?? string.Empty;
+            string script = CompletionGenerator.Generate(rootCommand, shell);
+            outWriter.Write(script);
+            return 0;
+        }));
+        rootCommand.Add(completionCmd);
+
+        // 13. help
         var helpCmd = new Command("help", "Displays help information.");
         helpCmd.SetAction(SafeAction(jsonOpt, verboseOpt, outWriter, errWriter, (parseResult) =>
         {
@@ -1206,7 +1219,8 @@ public static class CliApp
                 new { name = "backup restore <archivePath> [--id <snapshotId>]", description = "Restores an archive's ComicInfo.xml from a backup snapshot." },
                 new { name = "batch list [--limit <n>]", description = "Lists recent multi-file batch jobs and affected file counts." },
                 new { name = "batch rollback <batchJobId>", description = "Atomically rolls back a multi-file batch job with a redo point." },
-                new { name = "schema", description = "Prints JSON Schema for ComicInfo metadata objects." }
+                new { name = "schema", description = "Prints JSON Schema for ComicInfo metadata objects." },
+                new { name = "completion <bash|zsh|fish|powershell>", description = "Generates shell autocompletion scripts." }
             },
             globalFlags = new[]
             {
