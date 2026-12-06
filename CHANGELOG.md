@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.16.0] - 2026-12-06
+
 ### Added
 - **CLI Shell Autocompletion (`completion` subcommand)**: Added `inktag completion <bash|zsh|fish|powershell>` (`CompletionGenerator`) to generate shell autocompletion scripts covering subcommands, options, and `.cbz`/`.cbr` file arguments. Resolves [#46](https://github.com/aurora7795/InkTag/issues/46).
 - **Cover Wall Active-Card Highlight & Match Confidence Badge**: Added reactive `IsActive` border highlighting (`AppAccentBrush`) on the selected Cover Wall card and surfaced `LastMatchConfidence` as a `Cover X%` badge after single-issue, series-wizard, or bulk auto-tagging. Resolves [#63](https://github.com/aurora7795/InkTag/issues/63).
@@ -21,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Test Isolation in `BulkEditRulesViewModelTests`**: Passed an isolated temporary `AppSettingsService` to `MainWindowViewModel` in `BulkEditRulesViewModelTests` so unit tests do not read or mutate `~/.config/InkTag/settings.json`. Resolves [#64](https://github.com/aurora7795/InkTag/issues/64).
 
 ### Fixed
+- **Cover Wall `ReflectionBinding` & macOS `NativeMenuItem` Toggles**: Removed `(vm:MainWindowViewModel)` casts in `MainWindow.axaml` Cover Wall `DataTemplate` bindings that caused a runtime startup crash, and wired `ToggleRecursiveCommand`, `ToggleRailCommand`, and `ToggleInspectorCommand` onto the macOS `NativeMenuItem` View menu entries.
 - **Status Bar Scan Cancel Button Anchor**: Moved the `✕ Cancel` button immediately after the fixed-width `ProgressBar` and before the dynamic `ProgressText` in `MainWindow.axaml` so it remains stationary during rapid directory scans. Resolves [#49](https://github.com/aurora7795/InkTag/issues/49).
 - **Velopack In-Place Updates on macOS & Linux AppImage**: Updated `.github/workflows/release.yml` to distribute the Velopack-packaged `InkTag.app` (from `vpk pack` `*Portable.zip`) and `vpk pack`-generated Linux `.AppImage` with valid `sq.version` nuspec metadata and updater binaries, and updated `UpdateService.IsInstalledMode` to treat `UpdateManager.IsInstalled` as authoritative when a manager is present. Resolves [#16](https://github.com/aurora7795/InkTag/issues/16).
 
