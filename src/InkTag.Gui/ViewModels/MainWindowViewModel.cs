@@ -156,6 +156,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     public void ToggleRail() => IsRailVisible = !IsRailVisible;
 
+    [RelayCommand]
+    public void ToggleRecursive() => IsRecursive = !IsRecursive;
+
     [ObservableProperty]
     private double _coverCardWidth = 180.0;
 
