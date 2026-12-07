@@ -555,7 +555,7 @@ public class CliBackupAndBatchTests : IDisposable
         Assert.Contains(expectedSnippet, output);
         Assert.Contains("read", output);
         Assert.Contains("scan", output);
-        Assert.Contains("--json", output);
+        Assert.Contains(shell == "fish" ? "-l 'json'" : "--json", output);
     }
 
     [Fact]
