@@ -120,3 +120,7 @@ Velopack auto-updater system logs are stored in the parent `InkTag` directory (e
 - **Install detection**: both the update-check step and the download/apply step gate on `UpdateService.IsInstalledMode(manager)`, not Velopack's own `manager.IsInstalled`. Velopack's native property only recognizes a Squirrel-style Windows install; `IsInstalledMode` additionally recognizes a macOS `.app` bundle (`sq.version` next to the executable or under `../Resources/`) and a Linux AppImage (`$APPIMAGE` env var set), which is what lets in-place Velopack updates run on those platforms instead of always falling back to opening the GitHub Releases page in a browser.
 - Running uninstalled/dev builds explicitly logs warnings and displays *"Update check unavailable (Uninstalled dev build)"* to prevent confusion with failed network checks.
 
+
+## ComicVine Volume Resolution
+
+`MetadataScraperService.SearchCandidatesAsync` runs a global issue search (`limit=50`) and then a volume-first pass: `ComicVineProvider.SearchSeriesAsync` pulls up to 3 pages of 100 volumes, `ComicVineProvider.RankVolumes` ranks them (exact normalized title, then closest start year at or before the file year, or issue count when no year), and the top 3 volumes have their issues fetched and merged into the candidates with confidence recalculated once `VolumeStartYear` is known. See [Testing](testing.md) for `VolumeRankingTests`.

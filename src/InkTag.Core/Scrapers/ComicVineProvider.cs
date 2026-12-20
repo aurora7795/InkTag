@@ -43,12 +43,12 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
         }
 
         string rawQuery = $"{query.Series} {query.IssueNumber}".Trim();
-        string cacheKey = $"cv_search_{rawQuery}";
+        string cacheKey = $"cv_search_l50_{rawQuery}";
 
         string? json = _cache?.Get(cacheKey, _cacheDuration);
         if (string.IsNullOrEmpty(json))
         {
-            string url = $"https://comicvine.gamespot.com/api/search/?api_key={Uri.EscapeDataString(apiKey)}&format=json&resources=issue&query={Uri.EscapeDataString(rawQuery)}";
+            string url = $"https://comicvine.gamespot.com/api/search/?api_key={Uri.EscapeDataString(apiKey)}&format=json&resources=issue&limit=50&query={Uri.EscapeDataString(rawQuery)}";
             json = await _httpClient.GetStringAsync(url, ct);
             if (IsValidSuccessPayload(json))
             {
@@ -91,20 +91,68 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
         }
 
         string rawQuery = seriesTitle.Trim();
-        string cacheKey = $"cv_series_search_{rawQuery}";
+        var all = new List<SeriesSearchResult>();
 
-        string? json = _cache?.Get(cacheKey, _cacheDuration);
-        if (string.IsNullOrEmpty(json))
+        // ComicVine returns only 10 hits by default; popular titles (Batman, Spider-Man) have far more
+        // volumes than that, so request the max page size and walk a few pages.
+        for (int page = 0; page < MaxVolumeSearchPages; page++)
         {
-            string url = $"https://comicvine.gamespot.com/api/search/?api_key={Uri.EscapeDataString(apiKey)}&format=json&resources=volume&query={Uri.EscapeDataString(rawQuery)}";
-            json = await _httpClient.GetStringAsync(url, ct);
-            if (IsValidSuccessPayload(json))
+            ct.ThrowIfCancellationRequested();
+            string cacheKey = $"cv_series_search_l100_p{page}_{rawQuery}";
+
+            string? json = _cache?.Get(cacheKey, _cacheDuration);
+            if (string.IsNullOrEmpty(json))
             {
-                _cache?.Set(cacheKey, json);
+                string url = $"https://comicvine.gamespot.com/api/search/?api_key={Uri.EscapeDataString(apiKey)}&format=json&resources=volume&limit=100&page={page + 1}&query={Uri.EscapeDataString(rawQuery)}";
+                json = await _httpClient.GetStringAsync(url, ct);
+                if (IsValidSuccessPayload(json))
+                {
+                    _cache?.Set(cacheKey, json);
+                }
             }
+
+            var batch = ParseSeriesSearchResults(json).ToList();
+            all.AddRange(batch);
+            if (batch.Count < 100) break;
         }
 
-        return ParseSeriesSearchResults(json);
+        return all;
+    }
+
+    private const int MaxVolumeSearchPages = 3;
+
+    /// <summary>
+    /// Picks the volumes most likely to hold the file's issue. Title match comes first (an exact
+    /// title beats a newer but differently-named volume such as "Batman Family"), then start year.
+    /// </summary>
+    public static IReadOnlyList<SeriesSearchResult> RankVolumes(IEnumerable<SeriesSearchResult> volumes, ComicSearchQuery query, int take = 3)
+    {
+        string wanted = NormalizeTitle(query.Series);
+        var list = volumes.ToList();
+
+        var exact = list.Where(v => NormalizeTitle(v.SeriesTitle) == wanted).ToList();
+        var pool = exact.Count > 0
+            ? exact
+            : list.Where(v => !string.IsNullOrEmpty(wanted) && NormalizeTitle(v.SeriesTitle).Contains(wanted, StringComparison.Ordinal)).ToList();
+        if (pool.Count == 0) pool = list;
+
+        if (query.Year.HasValue)
+        {
+            int year = query.Year.Value;
+            return pool
+                .OrderBy(v => v.StartYear.HasValue && v.StartYear.Value <= year ? 0 : 1)
+                .ThenBy(v => v.StartYear.HasValue ? Math.Abs(year - v.StartYear.Value) : int.MaxValue)
+                .Take(take)
+                .ToList();
+        }
+
+        return pool.OrderByDescending(v => v.CountOfIssues ?? 0).Take(take).ToList();
+    }
+
+    private static string NormalizeTitle(string title)
+    {
+        string t = CleanString(title ?? string.Empty).ToLowerInvariant();
+        return t.StartsWith("the ") ? t.Substring(4) : t;
     }
 
     public async Task<IEnumerable<ComicSearchResult>> FetchSeriesIssuesAsync(string volumeId, string apiKey, int page = 1, int pageSize = 50, ComicSearchQuery? query = null, CancellationToken ct = default)

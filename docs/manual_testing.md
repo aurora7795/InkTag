@@ -17,6 +17,19 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Discussion]: Batman Volume Resolution (Issues + TPBs)
+* **Branch / Commit:** `fix/batman-volume-resolution`
+* **Date Added:** 2026-12-20
+* **Target Subsystems:** `InkTag.Core` (`ComicVineProvider`, `MetadataScraperService`), Scraper Match window
+* **Environment / OS:** Any, with a valid ComicVine API key
+* **Goal:** Verify the correct Batman volume/issue appears for single issues and TPBs.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Single issue with year):** Open a Batman (2016) issue named like `Batman 012 (2017).cbz`, run Scrape. Expected: candidate list includes `Batman #12` from the 2016 volume, ranked top.
+- [ ] **Step 2 (No year):** Rename the file without a year and re-run. Expected: Batman issue #12 from a `Batman` volume still appears in candidates.
+- [ ] **Step 3 (TPB):** Run Scrape on a Batman TPB (e.g. `Batman Vol 1 - I Am Gotham`). Expected: the TPB's volume appears in candidates, or is reachable via Series Search Wizard.
+- [ ] **Step 4 (Regression):** Scrape a non-Batman comic (e.g. Avengers 1963 run). Expected: results unchanged.
+
 ### [Issues #49, #16, #62, #63]: Status Bar Cancel Anchor, Cover Wall Virtualization/Selection/Badges, & Velopack Updater
 * **Branch / Commit:** `fix/issues-49-16-62-63-64`
 * **Date Added:** 2026-12-03

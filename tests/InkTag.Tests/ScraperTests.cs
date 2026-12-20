@@ -726,7 +726,7 @@ public class ScraperTests
             Assert.True(File.Exists(tempCache));
 
             using var reloaded = new ScraperCacheService(tempCache);
-            Assert.NotNull(reloaded.Get("cv_search_Batman 1", TimeSpan.FromHours(1)));
+            Assert.NotNull(reloaded.Get("cv_search_l50_Batman 1", TimeSpan.FromHours(1)));
         }
         finally
         {
