@@ -17,6 +17,21 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Layout]: Responsive Main Window (Full / Compact / Narrow)
+* **Branch / Commit:** `feat/responsive-main-layout`
+* **Date Added:** 2026-12-20
+* **Target Subsystems:** `InkTag.Gui` (`MainWindow`, `MainWindowViewModel`, `WindowWidthTier`)
+* **Environment / OS:** Linux / macOS / Windows (resize by dragging the window edge)
+* **Goal:** Verify the toolbar, filter bar, Rail and Inspector adapt cleanly at each width.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Full, ≥1300px):** Open a folder of comics and maximize. Expected: all toolbar labels visible, Rail and Inspector inline, search box on the same row as the filter pills, no overlap with the "Showing X of Y" count.
+- [ ] **Step 2 (Compact, 1000–1299px):** Drag narrower. Expected: toolbar buttons except Open Folder and Auto-Tag become icon-only with tooltips, the checkbox reads "Recursive", the search box drops to its own row, the Inspector is no wider than ~320px, nothing is clipped at the right edge.
+- [ ] **Step 3 (Narrow, <1000px):** Drag narrower again. Expected: Rail and Inspector disappear and the grid fills the window. Click the Rail icon: the rail slides over the grid. Click a comic: the inspector overlay opens and the rail closes. Press `Esc`: the overlay closes.
+- [ ] **Step 4 (Preference preserved):** With the Rail visible at Full width, shrink to Narrow, toggle overlays, then widen back. Expected: Rail and Inspector return inline exactly as before, and overlays are closed.
+- [ ] **Step 5 (Frozen columns):** In Library Grid, scroll the table horizontally. Expected: Untagged and File Name stay pinned.
+- [ ] **Step 6 (Minimum size):** Shrink to the minimum (800px). Expected: toolbar still fully visible.
+
 ### [Discussion]: Batman Volume Resolution (Issues + TPBs)
 * **Branch / Commit:** `fix/batman-volume-resolution`
 * **Date Added:** 2026-12-20

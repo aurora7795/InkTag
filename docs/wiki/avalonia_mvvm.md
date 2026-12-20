@@ -114,3 +114,15 @@ The main workspace area (`Grid.Row="2"`) uses a 3-column layout equipped with an
 | Status Bar: X files loaded | [ProgressBar] Scanning: 45/200 (22%) [✕ Cancel] | UpdateStatus | InkTag v0.13.0     |
 +------------------------------------------------------------------------------------------------------------------+
 ```
+
+## Responsive Layout Tiers
+
+`MainWindow` derives a `WindowWidthTier` (`WindowWidthTiers.FromWidth`) from its width and stores it on `MainWindowViewModel.WidthTier`:
+
+| Tier | Width | Behavior |
+|---|---|---|
+| `Full` | ≥ 1300px | Everything inline with full labels. |
+| `Compact` | 1000–1299px | Icon-only secondary toolbar buttons (`ShowToolbarLabels`), shortened recursive label (`RecursiveCheckBoxLabel`), two-row filter bar, inspector capped at its minimum width. |
+| `Narrow` | < 1000px | Rail and Inspector are overlays driven by `IsRailOverlayOpen` / `IsInspectorOverlayOpen`. |
+
+`IsRailVisible` / `IsInspectorVisible` remain the user's persisted preferences; views bind to `EffectiveRailVisible` / `EffectiveInspectorVisible`, which resolve to the preference in Full/Compact and to the overlay flags in Narrow. `ToggleRail` / `ToggleInspector` act on the overlay flags in Narrow, opening one closes the other, selecting a comic opens the inspector overlay, `CloseOverlays()` (bound to `Esc` in `MainWindow.OnKeyDown`) dismisses them, and leaving Narrow closes them. `MainWindow.ApplyLayout()` repositions `RailPane`, `InspectorPane` and `CenterPane` in `MainWorkspaceGrid` for each tier and flips the filter bar between one and two rows. Window `MinWidth` is 800. The spreadsheet freezes the first two columns (`FrozenColumnCount="2"`). Tests: [ResponsiveLayoutTests](testing.md).

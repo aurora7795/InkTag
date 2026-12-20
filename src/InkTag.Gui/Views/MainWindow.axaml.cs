@@ -1,7 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using InkTag.Core;
@@ -48,8 +52,7 @@ public partial class MainWindow : Window
         vm.PropertyChanged += Vm_PropertyChanged;
         vm.RequestSelectAll += () => ComicsGrid.SelectAll();
 
-        UpdateInspectorColumnWidth(vm.IsInspectorVisible);
-        UpdateRailColumnWidth(vm.IsRailVisible);
+        ApplyLayout();
 
         if (DebugLoggingMenuCheckBox != null)
         {
@@ -59,16 +62,132 @@ public partial class MainWindow : Window
 
     private void Vm_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (DataContext is MainWindowViewModel vm)
+        switch (e.PropertyName)
         {
-            if (e.PropertyName == nameof(MainWindowViewModel.IsInspectorVisible))
+            case nameof(MainWindowViewModel.IsInspectorVisible):
+            case nameof(MainWindowViewModel.IsRailVisible):
+            case nameof(MainWindowViewModel.WidthTier):
+                ApplyLayout();
+                break;
+        }
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == BoundsProperty && DataContext is MainWindowViewModel vm)
+        {
+            vm.WidthTier = WindowWidthTiers.FromWidth(Bounds.Width);
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && DataContext is MainWindowViewModel vm && vm.CloseOverlays())
+        {
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    private const double OverlayInspectorWidth = 340;
+
+    /// <summary>
+    /// Applies the responsive layout for the current width tier: inline panes (Full / Compact) or
+    /// overlay panes (Narrow), plus the one- or two-row filter bar.
+    /// </summary>
+    private void ApplyLayout()
+    {
+        if (DataContext is not MainWindowViewModel vm || MainWorkspaceGrid == null ||
+            RailPane == null || InspectorPane == null || CenterPane == null)
+        {
+            return;
+        }
+
+        var columns = MainWorkspaceGrid.ColumnDefinitions;
+
+        if (vm.IsNarrowTier)
+        {
+            // Remember inline widths, then collapse every side column; panes float over the grid.
+            UpdateRailColumnWidth(false);
+            UpdateInspectorColumnWidth(false);
+            columns[2].MinWidth = 0;
+
+            Grid.SetColumn(CenterPane, 0);
+            Grid.SetColumnSpan(CenterPane, 5);
+
+            Grid.SetColumn(RailPane, 0);
+            Grid.SetColumnSpan(RailPane, 5);
+            RailPane.HorizontalAlignment = HorizontalAlignment.Left;
+            RailPane.Width = DefaultRailWidth;
+            RailPane.ZIndex = 20;
+            RailPane.BoxShadow = BoxShadows.Parse("4 0 16 0 #80000000");
+
+            Grid.SetColumn(InspectorPane, 0);
+            Grid.SetColumnSpan(InspectorPane, 5);
+            InspectorPane.HorizontalAlignment = HorizontalAlignment.Right;
+            InspectorPane.MinWidth = 0;
+            InspectorPane.Width = OverlayInspectorWidth;
+            InspectorPane.ZIndex = 20;
+            InspectorPane.BoxShadow = BoxShadows.Parse("-4 0 16 0 #80000000");
+        }
+        else
+        {
+            Grid.SetColumn(CenterPane, 2);
+            Grid.SetColumnSpan(CenterPane, 1);
+            columns[2].MinWidth = 400;
+
+            Grid.SetColumn(RailPane, 0);
+            Grid.SetColumnSpan(RailPane, 1);
+            RailPane.HorizontalAlignment = HorizontalAlignment.Stretch;
+            RailPane.Width = double.NaN;
+            RailPane.ZIndex = 0;
+            RailPane.BoxShadow = default;
+
+            Grid.SetColumn(InspectorPane, 4);
+            Grid.SetColumnSpan(InspectorPane, 1);
+            InspectorPane.HorizontalAlignment = HorizontalAlignment.Stretch;
+            InspectorPane.Width = double.NaN;
+            InspectorPane.MinWidth = MinInspectorWidth;
+            InspectorPane.ZIndex = 0;
+            InspectorPane.BoxShadow = default;
+
+            UpdateRailColumnWidth(vm.IsRailVisible);
+            UpdateInspectorColumnWidth(vm.IsInspectorVisible);
+
+            if (vm.IsInspectorVisible && InspectorColumn != null)
             {
-                UpdateInspectorColumnWidth(vm.IsInspectorVisible);
+                // Compact tier keeps the inspector at its minimum so the grid gets the room.
+                double max = vm.IsFullTier ? 750 : MinInspectorWidth;
+                InspectorColumn.MaxWidth = max;
+                if (InspectorColumn.Width.IsAbsolute && InspectorColumn.Width.Value > max)
+                {
+                    InspectorColumn.Width = new GridLength(max);
+                }
             }
-            else if (e.PropertyName == nameof(MainWindowViewModel.IsRailVisible))
-            {
-                UpdateRailColumnWidth(vm.IsRailVisible);
-            }
+        }
+
+        ApplyFilterBarLayout(vm.IsFullTier);
+    }
+
+    private void ApplyFilterBarLayout(bool singleRow)
+    {
+        if (FilterSearchBox == null || FilterStatusLabel == null) return;
+
+        if (singleRow)
+        {
+            Grid.SetRow(FilterSearchBox, 0);
+            Grid.SetColumn(FilterSearchBox, 1);
+            Grid.SetColumnSpan(FilterSearchBox, 1);
+            FilterSearchBox.Margin = new Thickness(16, 0);
+        }
+        else
+        {
+            Grid.SetRow(FilterSearchBox, 1);
+            Grid.SetColumn(FilterSearchBox, 0);
+            Grid.SetColumnSpan(FilterSearchBox, 3);
+            FilterSearchBox.Margin = new Thickness(0, 6, 0, 0);
         }
     }
 

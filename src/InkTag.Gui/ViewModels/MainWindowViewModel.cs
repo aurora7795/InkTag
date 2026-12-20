@@ -101,8 +101,57 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _isRailVisible = true;
 
+    // ---- Responsive layout tiers ----
+    // IsRailVisible / IsInspectorVisible are the user's persisted preferences. In the Narrow tier the
+    // panes become transient overlays driven by the two flags below, so resizing never overwrites them.
+    [ObservableProperty]
+    private WindowWidthTier _widthTier = WindowWidthTier.Full;
+
+    [ObservableProperty]
+    private bool _isRailOverlayOpen;
+
+    [ObservableProperty]
+    private bool _isInspectorOverlayOpen;
+
+    public bool IsNarrowTier => WidthTier == WindowWidthTier.Narrow;
+    public bool IsFullTier => WidthTier == WindowWidthTier.Full;
+    public bool ShowToolbarLabels => WidthTier == WindowWidthTier.Full;
+    public string RecursiveCheckBoxLabel => WidthTier == WindowWidthTier.Full ? "Scan Subfolders Recursively" : "Recursive";
+    public bool EffectiveRailVisible => IsNarrowTier ? IsRailOverlayOpen : IsRailVisible;
+    public bool EffectiveInspectorVisible => IsNarrowTier ? IsInspectorOverlayOpen : IsInspectorVisible;
+    public bool ShowRailSplitter => !IsNarrowTier && IsRailVisible;
+    public bool ShowInspectorSplitter => !IsNarrowTier && IsInspectorVisible;
+
+    partial void OnWidthTierChanged(WindowWidthTier value)
+    {
+        if (value != WindowWidthTier.Narrow)
+        {
+            IsRailOverlayOpen = false;
+            IsInspectorOverlayOpen = false;
+        }
+        RaiseLayoutTierChanged();
+    }
+
+    partial void OnIsRailOverlayOpenChanged(bool value) => RaiseLayoutTierChanged();
+    partial void OnIsInspectorOverlayOpenChanged(bool value) => RaiseLayoutTierChanged();
+
+    private void RaiseLayoutTierChanged()
+    {
+        OnPropertyChanged(nameof(IsNarrowTier));
+        OnPropertyChanged(nameof(IsFullTier));
+        OnPropertyChanged(nameof(ShowToolbarLabels));
+        OnPropertyChanged(nameof(RecursiveCheckBoxLabel));
+        OnPropertyChanged(nameof(EffectiveRailVisible));
+        OnPropertyChanged(nameof(EffectiveInspectorVisible));
+        OnPropertyChanged(nameof(ShowRailSplitter));
+        OnPropertyChanged(nameof(ShowInspectorSplitter));
+    }
+
+    partial void OnIsInspectorVisibleChanged(bool value) => RaiseLayoutTierChanged();
+
     partial void OnIsRailVisibleChanged(bool value)
     {
+        RaiseLayoutTierChanged();
         if (_isInitializingLayoutState) return;
         var settings = _settingsService.Settings;
         if (settings.IsRailVisible != value)
@@ -154,7 +203,28 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     public void ShowCoverWallView() => ActiveViewMode = MainWindowViewMode.CoverWall;
 
     [RelayCommand]
-    public void ToggleRail() => IsRailVisible = !IsRailVisible;
+    public void ToggleRail()
+    {
+        if (IsNarrowTier)
+        {
+            bool open = !IsRailOverlayOpen;
+            IsRailOverlayOpen = open;
+            if (open) IsInspectorOverlayOpen = false;
+        }
+        else
+        {
+            IsRailVisible = !IsRailVisible;
+        }
+    }
+
+    /// <summary>Closes any open Narrow-tier overlay. Returns true if something was closed.</summary>
+    public bool CloseOverlays()
+    {
+        bool any = IsRailOverlayOpen || IsInspectorOverlayOpen;
+        IsRailOverlayOpen = false;
+        IsInspectorOverlayOpen = false;
+        return any;
+    }
 
     [ObservableProperty]
     private double _coverCardWidth = 180.0;
@@ -234,6 +304,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (comic == null) return;
         ActiveComic = comic;
         IsInspectorVisible = true;
+        if (IsNarrowTier) IsInspectorOverlayOpen = true;
     }
 
     [RelayCommand]
@@ -372,6 +443,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
             {
                 if (previous != null) previous.IsActive = false;
                 if (value != null) value.IsActive = true;
+                if (value != null && IsNarrowTier)
+                {
+                    IsRailOverlayOpen = false;
+                    IsInspectorOverlayOpen = true;
+                }
                 TriggerActiveComicCoverLoad();
                 OnPropertyChanged(nameof(CanAutoTagSingle));
                 OnPropertyChanged(nameof(AutoTagButtonTooltip));
@@ -621,6 +697,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (comic == null) return;
         ActiveComic = comic;
         IsInspectorVisible = true;
+        if (IsNarrowTier) IsInspectorOverlayOpen = true;
         EnsureWorkspaceViewActive();
     }
 
@@ -1679,7 +1756,16 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     public void ToggleInspector()
     {
-        IsInspectorVisible = !IsInspectorVisible;
+        if (IsNarrowTier)
+        {
+            bool open = !IsInspectorOverlayOpen;
+            IsInspectorOverlayOpen = open;
+            if (open) IsRailOverlayOpen = false;
+        }
+        else
+        {
+            IsInspectorVisible = !IsInspectorVisible;
+        }
     }
 
     public void Dispose()

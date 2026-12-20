@@ -53,6 +53,7 @@ This page details the testing strategy and validation checklists for verifying t
     * `ComicFilenameParser`: Smart extraction of series, volume, decimal issues, years, and 2-level ancestor directory traversal.
     * `ComicVineProvider`: Volume search parsing, HTML entity decoding, description fallbacks, volume lifespan scoring, and publication edition aliases.
   * **`VolumeRankingTests`**: `ComicVineProvider.RankVolumes` — exact/normalized title match beats newer differently-named volumes, year-less ranking by issue count, leading "The" and punctuation ignored, contains/any fallbacks.
+  * **`ResponsiveLayoutTests`**: `WindowWidthTiers.FromWidth` thresholds, effective Rail/Inspector visibility per tier, overlay toggling and mutual exclusion in Narrow, persisted preferences untouched, selection opening the inspector overlay, and overlays closing on leaving Narrow.
     * ViewModels: Tooltip formatting, status badge resolution, and API key required dialog flows.
   * **`AgentOperationsTests`**:
     * Top-level vs. recursive directory scanning (`ScanDirectory`) and missing metadata field detection.
