@@ -52,6 +52,7 @@ This page details the testing strategy and validation checklists for verifying t
     * `PerceptualHashService`: 64-bit dHash generation and Hamming distance computation.
     * `ComicFilenameParser`: Smart extraction of series, volume, decimal issues, years, and 2-level ancestor directory traversal.
     * `ComicVineProvider`: Volume search parsing, HTML entity decoding, description fallbacks, volume lifespan scoring, and publication edition aliases.
+  * **`VolumeRankingTests`**: `ComicVineProvider.RankVolumes` — exact/normalized title match beats newer differently-named volumes, year-less ranking by issue count, leading "The" and punctuation ignored, contains/any fallbacks.
     * ViewModels: Tooltip formatting, status badge resolution, and API key required dialog flows.
   * **`AgentOperationsTests`**:
     * Top-level vs. recursive directory scanning (`ScanDirectory`) and missing metadata field detection.

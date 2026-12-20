@@ -63,16 +63,14 @@ public class MetadataScraperService : IDisposable
 
         var globalResults = (await _provider.SearchAsync(query, apiKey, ct)).ToList();
 
-        // Volume-First Resolution: If series title and year are present, find the matching volume
-        // and include its issues so the correct publication run is guaranteed to be in the candidate list
-        if (_provider.SupportsSeriesSearch && !string.IsNullOrWhiteSpace(query.Series) && query.Year.HasValue)
+        // Volume-First Resolution: find the volume(s) whose title matches the series (year optional,
+        // so TPBs and undated files work too) and include their issues so the correct run is always a candidate.
+        if (_provider.SupportsSeriesSearch && !string.IsNullOrWhiteSpace(query.Series))
         {
             try
             {
-                var searchTitles = SeriesAliasResolver.ResolveSearchTitles(query.Series);
-
                 var volumes = new List<SeriesSearchResult>();
-                foreach (var title in searchTitles)
+                foreach (var title in SeriesAliasResolver.ResolveSearchTitles(query.Series))
                 {
                     var res = (await _provider.SearchSeriesAsync(title, apiKey, ct)).ToList();
                     if (res.Count > 0)
@@ -82,20 +80,14 @@ public class MetadataScraperService : IDisposable
                     }
                 }
 
-                var matchingVolume = volumes
-                    .Where(v => v.StartYear.HasValue && v.StartYear.Value <= query.Year.Value)
-                    .OrderByDescending(v => v.StartYear ?? 0)
-                    .FirstOrDefault()
-                    ?? volumes.FirstOrDefault(v => v.StartYear.HasValue && Math.Abs(v.StartYear.Value - query.Year.Value) <= 1)
-                    ?? volumes.FirstOrDefault();
-                
-                if (matchingVolume != null)
+                var seenIds = new HashSet<string>(globalResults.Select(r => r.IssueId));
+                foreach (var volume in ComicVineProvider.RankVolumes(volumes, query))
                 {
-                    var volumeIssues = (await _provider.FetchSeriesIssuesAsync(matchingVolume.VolumeId, apiKey, 1, 50, query, ct)).ToList();
-                    var seenIds = new HashSet<string>(globalResults.Select(r => r.IssueId));
+                    var volumeIssues = (await _provider.FetchSeriesIssuesAsync(volume.VolumeId, apiKey, 1, 50, query, ct)).ToList();
                     foreach (var vIssue in volumeIssues)
                     {
-                        vIssue.VolumeStartYear = matchingVolume.StartYear;
+                        vIssue.VolumeStartYear = volume.StartYear;
+                        vIssue.MatchConfidence = ComicVineProvider.CalculateConfidence(vIssue, query);
                         if (seenIds.Add(vIssue.IssueId))
                         {
                             globalResults.Add(vIssue);
