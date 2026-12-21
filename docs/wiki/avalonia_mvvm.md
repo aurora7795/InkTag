@@ -100,9 +100,9 @@ The main workspace area (`Grid.Row="2"`) uses a 3-column layout equipped with an
 ```text
 +------------------------------------------------------------------------------------------------------------------+
 |  Top MenuBar: File  Edit  View  Tools  Help  (NativeMenu on macOS)                                              |
-|  Toolbar: [📁 Open] [💾 Save All] [☑ Recursive] Path... [🌐 Scrape] [🧙 Series Wizard] [🔄 Refresh] [👁️ Inspector]|
+|  Toolbar: [📁 Open] [💾 Save All] [☑ Recursive] Path... [🌐 Scrape] [🧙 Series Wizard] [🔄 Refresh] [📋 Details]|
 +----------------------------------------------------+---+---------------------------------------------------------+
-|                                                    | G | Right Inspector Panel (Collapsible & Resizable):        |
+|                                                    | G | Right Details Panel (Collapsible & Resizable):        |
 | Left Column: Spreadsheet DataGrid                  | r |  - Tab 1: Metadata (Cover Art, 35 Metadata Fields)      |
 | (Virtualized rows, dirty indicators,               | i |  - Tab 2: Bulk Tools (Multi-Field Apply, Find & Replace)|
 |  semi-transparent loading overlay on scan)         | d |                                                         |
@@ -116,6 +116,8 @@ The main workspace area (`Grid.Row="2"`) uses a 3-column layout equipped with an
 ```
 
 ## Responsive Layout Tiers
+
+> **Terminology:** the user-facing names are **Library** (the left navigation panel, code name "Rail": `IsRailVisible`, `RailPane`) and **Details** (the right panel with Details / Bulk Edit / Bulk Tools tabs, code name "Inspector": `IsInspectorVisible`, `InspectorPane`). Code identifiers keep the old names because saved settings and tests depend on them.
 
 `MainWindow` derives a `WindowWidthTier` (`WindowWidthTiers.FromWidth`) from its width and stores it on `MainWindowViewModel.WidthTier`:
 
