@@ -94,3 +94,7 @@ This page details the testing strategy and validation checklists for verifying t
 1. **Save Batch**: Click *Save All*. Verify saving runs in the background while updating the progress bar.
 2. **Safety check**: Verify no backup `.bak` files are left in the source directory.
 3. **Verify Integrity**: Open one of the saved `.cbz` files using a standard archive viewer, extract `ComicInfo.xml`, and check that the edited properties are present and serialized correctly.
+
+## Continuous Integration
+
+`.github/workflows/ci.yml` builds `InkTag.slnx` (Release) and runs `tests/InkTag.Tests` on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push to `main` and every pull request (`fail-fast: false`, so one OS failing doesn't hide the others; superseded runs on the same ref are cancelled). `release.yml` (version tags only) re-runs the tests per platform before packaging.
