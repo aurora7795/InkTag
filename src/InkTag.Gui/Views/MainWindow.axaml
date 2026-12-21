@@ -44,9 +44,9 @@
           <NativeMenuItem Header="Grid" ToggleType="Radio" IsChecked="{Binding IsSpreadsheetView}" Click="NativeShowSpreadsheet_Click"/>
           <NativeMenuItem Header="Cover Wall" ToggleType="Radio" IsChecked="{Binding IsCoverWallView}" Click="NativeShowCoverWall_Click"/>
           <NativeMenuItemSeparator/>
-          <NativeMenuItem Header="Scan Recursively" ToggleType="CheckBox" IsChecked="{Binding IsRecursive}"/>
-          <NativeMenuItem Header="Library" ToggleType="CheckBox" IsChecked="{Binding IsRailVisible}"/>
-          <NativeMenuItem Header="Details" ToggleType="CheckBox" IsChecked="{Binding IsInspectorVisible}"/>
+          <NativeMenuItem Header="Scan Recursively" ToggleType="CheckBox" IsChecked="{Binding IsRecursive}" Command="{Binding ToggleRecursiveCommand}"/>
+          <NativeMenuItem Header="Library" ToggleType="CheckBox" IsChecked="{Binding EffectiveRailVisible, Mode=OneWay}" Command="{Binding ToggleRailCommand}"/>
+          <NativeMenuItem Header="Details" ToggleType="CheckBox" IsChecked="{Binding EffectiveInspectorVisible, Mode=OneWay}" Command="{Binding ToggleInspectorCommand}"/>
           <NativeMenuItemSeparator/>
           <NativeMenuItem Header="Theme">
             <NativeMenu>
@@ -833,7 +833,7 @@
                         <DataTemplate x:DataType="vm:ComicItemViewModel">
                           <Border Classes="coverCard"
                                   Classes.activeCard="{Binding IsActive}"
-                                  Width="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CoverCardWidth}"
+                                  Width="{Binding $parent[Window].DataContext.CoverCardWidth}"
                                   Margin="0,0,12,12"
                                   Background="{DynamicResource AppSurfaceBrush}"
                                   CornerRadius="6"
@@ -842,7 +842,7 @@
                                   PointerPressed="CoverCard_PointerPressed">
                             <StackPanel>
                               <!-- Cover Thumbnail & Status Ribbons -->
-                              <Grid Height="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CoverCardHeight}"
+                              <Grid Height="{Binding $parent[Window].DataContext.CoverCardHeight}"
                                     Background="{DynamicResource AppPillGroupBackgroundBrush}">
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
                                             IsVisible="{Binding CoverImage, Converter={x:Static ObjectConverters.IsNull}}">
@@ -890,9 +890,9 @@
                                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                                     <Button Classes="outline" Padding="5,2" FontSize="10" Content="🔍" ToolTip.Tip="Auto-Tag Metadata" Click="CoverCardAutoTag_Click"/>
                                     <Button Classes="outline" Padding="5,2" FontSize="10" Content="ℹ️" ToolTip.Tip="Inspect in Drawer"
-                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).InspectCoverCardCommand}" CommandParameter="{Binding}"/>
+                                            Command="{Binding $parent[Window].DataContext.InspectCoverCardCommand}" CommandParameter="{Binding}"/>
                                     <Button Classes="outline" Padding="5,2" FontSize="10" Content="↗" ToolTip.Tip="Open Archive"
-                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenCoverCardCommand}" CommandParameter="{Binding}"/>
+                                            Command="{Binding $parent[Window].DataContext.OpenCoverCardCommand}" CommandParameter="{Binding}"/>
                                   </StackPanel>
                                 </Grid>
                               </StackPanel>

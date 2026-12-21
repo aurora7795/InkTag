@@ -226,6 +226,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         return any;
     }
 
+    [RelayCommand]
+    public void ToggleRecursive() => IsRecursive = !IsRecursive;
+
     [ObservableProperty]
     private double _coverCardWidth = 180.0;
 

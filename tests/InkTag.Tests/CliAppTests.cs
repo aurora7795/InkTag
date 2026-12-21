@@ -535,4 +535,40 @@ public class CliBackupAndBatchTests : IDisposable
         Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
         Assert.Contains("nonexistent_batch", doc.RootElement.GetProperty("error").GetString());
     }
+
+    [Theory]
+    [InlineData("bash", "_inktag_completions", "complete -F _inktag_completions inktag")]
+    [InlineData("zsh", "#compdef inktag", "compdef _inktag inktag")]
+    [InlineData("fish", "complete -c inktag", "__fish_complete_suffix .cbz .cbr")]
+    [InlineData("powershell", "Register-ArgumentCompleter -Native -CommandName 'inktag'", ".cbz")]
+    [InlineData("pwsh", "Register-ArgumentCompleter -Native -CommandName 'inktag'", ".cbr")]
+    public async Task RunAsync_Completion_SupportedShells_GeneratesScript(string shell, string expectedHeader, string expectedSnippet)
+    {
+        using var swOut = new StringWriter();
+        using var swErr = new StringWriter();
+
+        int exitCode = await CliApp.RunAsync(new[] { "completion", shell }, null, swOut, swErr);
+
+        Assert.Equal(0, exitCode);
+        string output = swOut.ToString();
+        Assert.Contains(expectedHeader, output);
+        Assert.Contains(expectedSnippet, output);
+        Assert.Contains("read", output);
+        Assert.Contains("scan", output);
+        Assert.Contains(shell == "fish" ? "-l 'json'" : "--json", output);
+    }
+
+    [Fact]
+    public async Task RunAsync_Completion_UnsupportedShell_ReturnsErrorExitCode()
+    {
+        using var swOut = new StringWriter();
+        using var swErr = new StringWriter();
+
+        int exitCode = await CliApp.RunAsync(new[] { "completion", "tcsh", "--json" }, null, swOut, swErr);
+
+        Assert.Equal(1, exitCode);
+        using var doc = JsonDocument.Parse(swOut.ToString());
+        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("Unsupported shell", doc.RootElement.GetProperty("error").GetString());
+    }
 }
