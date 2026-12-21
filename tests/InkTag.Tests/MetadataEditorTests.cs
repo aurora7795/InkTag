@@ -11,6 +11,7 @@ using Xunit;
 
 namespace InkTag.Tests;
 
+[Collection("ProcessStateTests")]
 public class MetadataEditorTests
 {
     [Fact]

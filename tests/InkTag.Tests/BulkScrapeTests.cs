@@ -16,6 +16,7 @@ using Xunit;
 
 namespace InkTag.Tests;
 
+[Collection("ProcessStateTests")]
 public class BulkScrapeTests
 {
     private class MockScraperProvider : IMetadataScraperProvider

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.17.0] - 2026-12-21
+
 ### Changed
 - **UI Review Quick Fixes**: Renamed the "Library Grid" view to **Grid** (it clashed with the **Library** panel), replaced the Grid's "Untagged" checkbox column (a ✓ meant *untagged*) with a **Status** badge column (`ERROR` / `UNTAGGED` / `MODIFIED` / `TAGGED`, sortable), gave every toolbar button a distinct icon (Auto-Tag 🏷️, Sync to Komga ☁️, Library 🗂️) and matched the Overview quick actions, added `AutomationProperties.Name` to the icon-capable toolbar buttons so screen readers announce names instead of emoji, and removed duplicated info (folder path no longer repeated in the status bar; the comic count now appears once per view).
 - **Renamed "Rail" to "Library" and "Inspector" to "Details" in the UI**: Toolbar toggles, View menu entries, and tooltips now say **Library** and **Details** instead of the design-jargon "Rail" and "Inspector". Code identifiers and saved settings are unchanged.
@@ -16,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **ComicVine Volume Resolution for Popular Series (Batman)**: Volume search now requests 100 results per page (up to 3 pages) instead of ComicVine's default 10, issue search requests 50 instead of 10, and volume selection ranks exact/normalized title matches before start year (previously the newest volume with a start year at or before the file's year won, even if it was "Batman Family"). Volume-first resolution no longer requires a year, so TPBs and undated files resolve too, up to 3 matching volumes are searched, and candidate confidence is recalculated after the volume start year is known. Reported in GitHub Discussions.
+- **Flaky `CliBackupAndBatchTests` (shared global backup directory)**: `BulkScrapeTests`, `GuiViewModelBugFixTests` and `MetadataEditorTests` write backups with generated batch ids but weren't in the `ProcessStateTests` xUnit collection, so they could land batches in the static custom backup directory another test had set (`batchCount` 2 instead of 1). They now run serialized with the other backup-dir tests. `InkTagVersion_ResolvesValidSemverString` also asserts semver shape instead of a pinned version, so release bumps no longer break it.
 
 ---
 
