@@ -184,6 +184,21 @@ public partial class ComicItemViewModel : ObservableValidator
 
     public string StatusBadgeText => HasReadError ? "ERROR" : IsUntagged ? "UNTAGGED" : IsDirty ? "MODIFIED" : "TAGGED";
 
+    // Mutually exclusive flags (same precedence as StatusBadgeText) for the grid's Status column.
+    public bool IsStatusError => HasReadError;
+    public bool IsStatusUntagged => !HasReadError && IsUntagged;
+    public bool IsStatusModified => !HasReadError && !IsUntagged && IsDirty;
+    public bool IsStatusTagged => !HasReadError && !IsUntagged && !IsDirty;
+
+    private void RaiseStatusChanged()
+    {
+        OnPropertyChanged(nameof(StatusBadgeText));
+        OnPropertyChanged(nameof(IsStatusError));
+        OnPropertyChanged(nameof(IsStatusUntagged));
+        OnPropertyChanged(nameof(IsStatusModified));
+        OnPropertyChanged(nameof(IsStatusTagged));
+    }
+
     public ComicItemViewModel(string filePath, ComicInfo model, bool hasEmbeddedXml = true)
     {
         FilePath = filePath;
@@ -467,12 +482,12 @@ public partial class ComicItemViewModel : ObservableValidator
         {
             OnPropertyChanged(nameof(HasEssentialMetadata));
             OnPropertyChanged(nameof(IsUntagged));
-            OnPropertyChanged(nameof(StatusBadgeText));
+            RaiseStatusChanged();
         }
 
         if (e.PropertyName == nameof(IsDirty) || e.PropertyName == nameof(HasReadError) || e.PropertyName == nameof(IsUntagged))
         {
-            OnPropertyChanged(nameof(StatusBadgeText));
+            RaiseStatusChanged();
         }
 
         if (e.PropertyName == nameof(IsDirty) || e.PropertyName == nameof(FilePath))
@@ -495,6 +510,7 @@ public partial class ComicItemViewModel : ObservableValidator
             e.PropertyName != nameof(HasErrors) &&
             e.PropertyName != nameof(HasReadError) &&
             e.PropertyName != nameof(StatusBadgeText) &&
+            !e.PropertyName!.StartsWith("IsStatus", StringComparison.Ordinal) &&
             e.PropertyName != nameof(HasEssentialMetadata) &&
             e.PropertyName != nameof(IsUntagged) &&
             e.PropertyName != nameof(IsCbr) &&
