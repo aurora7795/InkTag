@@ -17,6 +17,20 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [UI Review]: Grid Rename, Status Column, Distinct Icons, Accessible Names, De-duplicated Info
+* **Branch / Commit:** `feat/ui-review-quick-fixes`
+* **Date Added:** 2026-12-21
+* **Target Subsystems:** `InkTag.Gui` (`MainWindow.axaml`, `ComicItemViewModel`)
+* **Environment / OS:** Any
+* **Goal:** Verify the UI review quick fixes.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Names):** Open a folder. Expected: the view tabs read Overview / Grid / Cover Wall, the View menu says Grid, and the Overview button says "Open Grid".
+- [ ] **Step 2 (Status column):** In Grid view, with a mix of tagged and untagged files. Expected: first column is **Status** with `UNTAGGED` (red), `TAGGED` (green), `MODIFIED` (amber, after editing a tagged comic), `ERROR` (dark red, with the error as tooltip). Sorting the column groups by status. Editing a field flips TAGGED to MODIFIED immediately.
+- [ ] **Step 3 (Icons):** Expected: Auto-Tag 🏷️, Bulk Auto-Tag 📚, Sync to Komga ☁️, Refresh 🔄, Library 🗂️, Details 📋, no two toolbar buttons share an icon. Overview Quick Actions use the same icons.
+- [ ] **Step 4 (Accessible names):** With a screen reader (Orca / VoiceOver / Narrator) or an accessibility inspector, focus each toolbar button. Expected: announced as its name ("Auto-Tag", "Sync to Komga", "Library panel", ...), not as an emoji description.
+- [ ] **Step 5 (No duplicate info):** Expected: the folder path appears once (view bar, not status bar). The "Showing X of Y comics" count appears once per view: filter bar in Grid, header in Overview, view bar in Cover Wall.
+
 ### [Layout]: Responsive Main Window (Full / Compact / Narrow)
 * **Branch / Commit:** `feat/responsive-main-layout`
 * **Date Added:** 2026-12-20
@@ -29,7 +43,7 @@ This file is the living ledger for tracking manual quality assurance activities,
 - [ ] **Step 2 (Compact, 1000–1299px):** Drag narrower. Expected: toolbar buttons except Open Folder and Auto-Tag become icon-only with tooltips, the checkbox reads "Recursive", the search box drops to its own row, the Details panel is no wider than ~320px, nothing is clipped at the right edge.
 - [ ] **Step 3 (Narrow, <1000px):** Drag narrower again. Expected: Library and Details disappear and the grid fills the window. Click the Library icon: the Library panel slides over the grid. Click a comic: the Details overlay opens and the Library panel closes. Press `Esc`: the overlay closes.
 - [ ] **Step 4 (Preference preserved):** With the Library panel visible at Full width, shrink to Narrow, toggle overlays, then widen back. Expected: Library and Details return inline exactly as before, and overlays are closed.
-- [ ] **Step 5 (Frozen columns):** In Library Grid, scroll the table horizontally. Expected: Untagged and File Name stay pinned.
+- [ ] **Step 5 (Frozen columns):** In Grid, scroll the table horizontally. Expected: Untagged and File Name stay pinned.
 - [ ] **Step 6 (Minimum size):** Shrink to the minimum (800px). Expected: toolbar still fully visible.
 
 ### [Discussion]: Batman Volume Resolution (Issues + TPBs)
@@ -78,7 +92,7 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 #### Manual Test Steps:
 - [ ] **Step 1 (Verify View Mode & Rail State Persistence - #41):**
-  1. Launch InkTag GUI, switch to **Cover Wall** (or **Library Grid**), and collapse the Library Navigation Rail.
+  1. Launch InkTag GUI, switch to **Cover Wall** (or **Grid**), and collapse the Library Navigation Rail.
   2. Quit and relaunch InkTag GUI.
   3. Verify the application opens directly in the previously selected view mode with the Library Rail collapsed.
 - [ ] **Step 2 (Verify Cover Wall Gallery View - #43):**
@@ -259,7 +273,7 @@ This file is the living ledger for tracking manual quality assurance activities,
 #### Manual Test Steps:
 - [ ] **Step 1 (Verify Context Menu on Linux):**
   1. Launch InkTag GUI on Linux (`dotnet run --project src/InkTag.Gui/InkTag.Gui.csproj`).
-  2. Open a folder containing comics so that the Library Grid populates.
+  2. Open a folder containing comics so that the Grid populates.
   3. Right-click on any comic row in the DataGrid to open the context menu.
   4. Verify that the context menu appears cleanly directly beneath/at the cursor:
      - The menu items (Auto-Tag, Series Wizard, Bulk Auto-Tag, etc.) are visible and styled properly.
@@ -321,16 +335,16 @@ This file is the living ledger for tracking manual quality assurance activities,
 - [ ] **Step 1 (Verify Empty State & Tab Navigation):**
   1. Launch InkTag GUI (`dotnet run --project src/InkTag.Gui/InkTag.Gui.csproj`).
   2. Verify the application launches into the "📊 Overview" (Dashboard) tab showing the welcome card and an "Open Comic Folder..." button.
-  3. Click "📑 Library Grid" in the top tabbar: verify it switches to the spreadsheet DataGrid with the Library Rail on the left and Inspector on the right.
+  3. Click "📑 Grid" in the top tabbar: verify it switches to the spreadsheet DataGrid with the Library Rail on the left and Inspector on the right.
   4. Click "📊 Overview": verify it switches back cleanly.
 - [ ] **Step 2 (Verify Health Metric Tiles & Needs Attention):**
   1. Open a folder containing comic files (some tagged, some untagged, some modified, or with errors).
   2. Verify the 4 metric stat tiles display: Tagged (with percentage and progress bar), Untagged, Modified, and Read Errors.
   3. Verify the "Needs Attention" list shows files needing tagging or attention with appropriate status badges (`UNTAGGED`, `ERROR`, `MODIFIED`).
-  4. Click the "Inspect →" button on any item in "Needs Attention": verify it switches to the Library Grid with that comic selected and the Inspector panel open.
-  5. Click any stat tile (e.g. "Untagged"): verify it switches to the Library Grid with the filter set to Untagged.
+  4. Click the "Inspect →" button on any item in "Needs Attention": verify it switches to the Grid with that comic selected and the Inspector panel open.
+  5. Click any stat tile (e.g. "Untagged"): verify it switches to the Grid with the filter set to Untagged.
 - [ ] **Step 3 (Verify Library Rail & Browse Hierarchy):**
-  1. In the Library Grid view, inspect the left rail (~220px).
+  1. In the Grid view, inspect the left rail (~220px).
   2. Click "Untagged" in the smart list: verify the grid filters to untagged comics.
   3. In the "Browse" section, switch between "Series" and "Publisher" tabs.
   4. Click a series (e.g. "Spawn"): verify the grid filters to that series and a breadcrumb banner appears above the grid (`Filter: Series: Spawn [✕ Clear]`).

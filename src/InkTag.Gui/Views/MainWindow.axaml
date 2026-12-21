@@ -41,7 +41,7 @@
       <NativeMenuItem Header="View">
         <NativeMenu>
           <NativeMenuItem Header="Overview Dashboard" ToggleType="Radio" IsChecked="{Binding IsOverviewView}" Click="NativeShowOverview_Click"/>
-          <NativeMenuItem Header="Library Grid" ToggleType="Radio" IsChecked="{Binding IsSpreadsheetView}" Click="NativeShowSpreadsheet_Click"/>
+          <NativeMenuItem Header="Grid" ToggleType="Radio" IsChecked="{Binding IsSpreadsheetView}" Click="NativeShowSpreadsheet_Click"/>
           <NativeMenuItem Header="Cover Wall" ToggleType="Radio" IsChecked="{Binding IsCoverWallView}" Click="NativeShowCoverWall_Click"/>
           <NativeMenuItemSeparator/>
           <NativeMenuItem Header="Scan Recursively" ToggleType="CheckBox" IsChecked="{Binding IsRecursive}"/>
@@ -189,7 +189,7 @@
         </Button>
 
         <!-- Save All Button (Neutral Outline) -->
-        <Button Grid.Column="1" Classes="outline" Command="{Binding SaveAllCommand}" Margin="8,0,0,0" ToolTip.Tip="Save All (Ctrl+S)" IsEnabled="{Binding !IsLoading}">
+        <Button Grid.Column="1" Classes="outline" Command="{Binding SaveAllCommand}" Margin="8,0,0,0" AutomationProperties.Name="Save All" ToolTip.Tip="Save All (Ctrl+S)" IsEnabled="{Binding !IsLoading}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="💾" VerticalAlignment="Center"/>
             <TextBlock Text="Save All" VerticalAlignment="Center" FontWeight="Medium" IsVisible="{Binding ShowToolbarLabels}"/>
@@ -200,46 +200,46 @@
         <Rectangle Grid.Column="2" Width="1" Fill="{DynamicResource AppBorderBrush}" Margin="12,3"/>
 
         <!-- Scan Recursively CheckBox Toggle -->
-        <CheckBox Grid.Column="3" IsChecked="{Binding IsRecursive}" Content="{Binding RecursiveCheckBoxLabel}" ToolTip.Tip="Scan subfolders recursively" VerticalAlignment="Center" Margin="0,0,12,0" IsEnabled="{Binding !IsLoading}"/>
+        <CheckBox Grid.Column="3" AutomationProperties.Name="Scan subfolders recursively" IsChecked="{Binding IsRecursive}" Content="{Binding RecursiveCheckBoxLabel}" ToolTip.Tip="Scan subfolders recursively" VerticalAlignment="Center" Margin="0,0,12,0" IsEnabled="{Binding !IsLoading}"/>
 
         <!-- Right Side Controls: Scrape, Refresh & Inspector Toggle (Neutral Outline Utilities) -->
         <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8">
-          <Button Classes="outline" Click="ScrapeMetadata_Click" ToolTip.Tip="{Binding AutoTagButtonTooltip}" IsEnabled="{Binding CanAutoTagSingle}">
+          <Button Classes="outline" Click="ScrapeMetadata_Click" AutomationProperties.Name="Auto-Tag" ToolTip.Tip="{Binding AutoTagButtonTooltip}" IsEnabled="{Binding CanAutoTagSingle}">
             <StackPanel Orientation="Horizontal" Spacing="5">
-              <TextBlock Text="🌐" VerticalAlignment="Center"/>
+              <TextBlock Text="🏷️" VerticalAlignment="Center"/>
               <TextBlock Text="Auto-Tag" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
 
-          <Button Classes="outline" Click="BulkScrapeQueue_Click" ToolTip.Tip="Bulk Auto-Tag Queue" IsEnabled="{Binding !IsLoading}">
+          <Button Classes="outline" Click="BulkScrapeQueue_Click" AutomationProperties.Name="Bulk Auto-Tag" ToolTip.Tip="Bulk Auto-Tag Queue" IsEnabled="{Binding !IsLoading}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="📚" VerticalAlignment="Center"/>
               <TextBlock Text="Bulk Auto-Tag" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </Button>
 
-          <Button Classes="outline" Command="{Binding SyncToKomgaCommand}" ToolTip.Tip="Sync modified metadata &amp; refresh Komga server" IsEnabled="{Binding !IsLoading}">
+          <Button Classes="outline" Command="{Binding SyncToKomgaCommand}" AutomationProperties.Name="Sync to Komga" ToolTip.Tip="Sync modified metadata &amp; refresh Komga server" IsEnabled="{Binding !IsLoading}">
             <StackPanel Orientation="Horizontal" Spacing="5">
-              <TextBlock Text="🌐" VerticalAlignment="Center"/>
+              <TextBlock Text="☁️" VerticalAlignment="Center"/>
               <TextBlock Text="Sync to Komga" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </Button>
 
-          <Button Classes="outline" Command="{Binding RefreshGridCommand}" ToolTip.Tip="Refresh Grid (F5)" IsEnabled="{Binding !IsLoading}">
+          <Button Classes="outline" Command="{Binding RefreshGridCommand}" AutomationProperties.Name="Refresh" ToolTip.Tip="Refresh Grid (F5)" IsEnabled="{Binding !IsLoading}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="🔄" VerticalAlignment="Center"/>
               <TextBlock Text="Refresh" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </Button>
 
-          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveRailVisible, Mode=OneWay}" Command="{Binding ToggleRailCommand}" ToolTip.Tip="Show or hide the Library panel">
+          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveRailVisible, Mode=OneWay}" Command="{Binding ToggleRailCommand}" AutomationProperties.Name="Library panel" ToolTip.Tip="Show or hide the Library panel">
             <StackPanel Orientation="Horizontal" Spacing="5">
-              <TextBlock Text="📁" VerticalAlignment="Center"/>
+              <TextBlock Text="🗂️" VerticalAlignment="Center"/>
               <TextBlock Text="Library" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </ToggleButton>
 
-          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveInspectorVisible, Mode=OneWay}" Command="{Binding ToggleInspectorCommand}" ToolTip.Tip="Show or hide the Details panel">
+          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveInspectorVisible, Mode=OneWay}" Command="{Binding ToggleInspectorCommand}" AutomationProperties.Name="Details panel" ToolTip.Tip="Show or hide the Details panel">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="📋" VerticalAlignment="Center"/>
               <TextBlock Text="Details" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
@@ -256,7 +256,7 @@
         <Border Grid.Column="0" Background="{DynamicResource AppPillGroupBackgroundBrush}" CornerRadius="6" Padding="2" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <RadioButton Classes="filterPill" GroupName="MainWindowViewModePills" Content="📊 Overview" IsChecked="{Binding IsOverviewView}" Command="{Binding ShowOverviewViewCommand}"/>
-            <RadioButton Classes="filterPill" GroupName="MainWindowViewModePills" Content="📑 Library Grid" IsChecked="{Binding IsSpreadsheetView}" Command="{Binding ShowSpreadsheetViewCommand}"/>
+            <RadioButton Classes="filterPill" GroupName="MainWindowViewModePills" Content="📑 Grid" IsChecked="{Binding IsSpreadsheetView}" Command="{Binding ShowSpreadsheetViewCommand}"/>
             <RadioButton Classes="filterPill" GroupName="MainWindowViewModePills" Content="🖼️ Cover Wall" IsChecked="{Binding IsCoverWallView}" Command="{Binding ShowCoverWallViewCommand}"/>
           </StackPanel>
         </Border>
@@ -269,7 +269,8 @@
 
         <!-- Right info indicator -->
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Border Background="{DynamicResource AppPillGroupBackgroundBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" IsVisible="{Binding Comics.Count}">
+          <!-- Count lives in the filter bar (Grid) and dashboard header (Overview); only Cover Wall needs it here. -->
+          <Border Background="{DynamicResource AppPillGroupBackgroundBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" IsVisible="{Binding IsCoverWallView}">
             <TextBlock Text="{Binding FilterStatusText}" FontSize="11" Foreground="{DynamicResource AppTextMutedBrush}"/>
           </Border>
         </StackPanel>
@@ -296,7 +297,7 @@
           <Button Grid.Column="1" Classes="outline" Command="{Binding ShowSpreadsheetViewCommand}" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <TextBlock Text="📑" VerticalAlignment="Center"/>
-              <TextBlock Text="Open Spreadsheet Grid" VerticalAlignment="Center" FontWeight="Medium"/>
+              <TextBlock Text="Open Grid" VerticalAlignment="Center" FontWeight="Medium"/>
             </StackPanel>
           </Button>
         </Grid>
@@ -429,7 +430,7 @@
                           HorizontalAlignment="Stretch" Padding="12,10" CornerRadius="6"
                           Command="{Binding TriggerBulkAutoTagCommand}">
                     <Grid ColumnDefinitions="Auto, *">
-                      <TextBlock Grid.Column="0" Text="🌐" FontSize="20" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                      <TextBlock Grid.Column="0" Text="📚" FontSize="20" VerticalAlignment="Center" Margin="0,0,12,0"/>
                       <StackPanel Grid.Column="1">
                         <TextBlock Text="{Binding UntaggedCount, StringFormat='Bulk Auto-Tag {0} Untagged'}" FontWeight="Bold" FontSize="12"/>
                         <TextBlock Text="Scrape ComicVine &amp; cover dHash match" FontSize="10" Opacity="0.85"/>
@@ -453,7 +454,7 @@
                   <Button Classes="outline" HorizontalAlignment="Stretch" Padding="12,10" CornerRadius="6"
                           Command="{Binding SyncToKomgaCommand}">
                     <Grid ColumnDefinitions="Auto, *">
-                      <TextBlock Grid.Column="0" Text="🔄" FontSize="18" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                      <TextBlock Grid.Column="0" Text="☁️" FontSize="18" VerticalAlignment="Center" Margin="0,0,12,0"/>
                       <StackPanel Grid.Column="1">
                         <TextBlock Text="Sync to Komga Server" FontWeight="SemiBold" FontSize="12"/>
                         <TextBlock Text="{Binding ModifiedCount, StringFormat='{}{0} modified archive(s)'}" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -696,7 +697,26 @@
             </Style>
           </DataGrid.Styles>
           <DataGrid.Columns>
-            <DataGridCheckBoxColumn Header="Untagged" Binding="{Binding IsUntagged}" IsReadOnly="True" Width="110" MinWidth="110"/>
+            <DataGridTemplateColumn Header="Status" Width="105" MinWidth="95" SortMemberPath="StatusBadgeText" IsReadOnly="True">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate x:DataType="vm:ComicItemViewModel">
+                  <Panel Margin="8,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <Border Background="#991B1B" CornerRadius="3" Padding="6,2" IsVisible="{Binding IsStatusError}" ToolTip.Tip="{Binding ReadErrorMessage}">
+                      <TextBlock Text="ERROR" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                    </Border>
+                    <Border Background="#DC2626" CornerRadius="3" Padding="6,2" IsVisible="{Binding IsStatusUntagged}">
+                      <TextBlock Text="UNTAGGED" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                    </Border>
+                    <Border Background="#B45309" CornerRadius="3" Padding="6,2" IsVisible="{Binding IsStatusModified}">
+                      <TextBlock Text="MODIFIED" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                    </Border>
+                    <Border Background="#15803D" CornerRadius="3" Padding="6,2" IsVisible="{Binding IsStatusTagged}">
+                      <TextBlock Text="TAGGED" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                    </Border>
+                  </Panel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="File Name" Width="240" MinWidth="160" SortMemberPath="FileName">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate x:DataType="vm:ComicItemViewModel">
@@ -1256,10 +1276,6 @@
         <StackPanel Orientation="Horizontal" Spacing="8" Grid.Column="0" VerticalAlignment="Center">
           <TextBlock Text="{Binding Comics.Count, StringFormat='{}{0} files loaded'}" Foreground="{DynamicResource AppStatusBarForegroundBrush}" FontSize="12" FontWeight="SemiBold"/>
 
-          <TextBlock Text="•" Foreground="{DynamicResource AppStatusBarMutedBrush}" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding HasSelectedDirectory}"/>
-          <TextBlock Text="{Binding SelectedDirectory, StringFormat='📁 {0}'}" TextTrimming="CharacterEllipsis" MaxWidth="420"
-                     Foreground="{DynamicResource AppStatusBarMutedBrush}" VerticalAlignment="Center" FontSize="11" ToolTip.Tip="{Binding SelectedDirectory}"
-                     IsVisible="{Binding HasSelectedDirectory}"/>
         </StackPanel>
 
         <!-- Progress Tracker in Status Bar -->

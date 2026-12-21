@@ -51,6 +51,8 @@ The desktop client follows the standard MVVM design pattern:
 | `IsDirty` | `bool` | *None* | Flags unsaved changes |
 | `HasEmbeddedXml` | `bool` | *None* | True if archive physically contains `ComicInfo.xml` |
 | `IsUntagged` | `bool` | *None* | True if archive lacks XML or has empty Series/Title |
+| `StatusBadgeText` | `string` | *None* | `ERROR` > `UNTAGGED` > `MODIFIED` > `TAGGED` (first match wins) |
+| `IsStatusError` / `IsStatusUntagged` / `IsStatusModified` / `IsStatusTagged` | `bool` | *None* | Mutually exclusive flags with the same precedence, bound by the Grid's **Status** column; excluded from dirty tracking |
 | `Year` | `int?` | `[Range(1000, 9999)]` | Must be a 4-digit number |
 | `Month` | `int?` | `[Range(1, 12)]` | Must be between 1 and 12 |
 | `Volume` | `int?` | `[Range(0, int.MaxValue)]` | Must be positive |
