@@ -8,7 +8,7 @@
         Title="InkTag Desktop"
         Icon="/Assets/inktag.ico"
         Width="1200" Height="750"
-        MinWidth="950" MinHeight="550"
+        MinWidth="800" MinHeight="550"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBackgroundBrush}">
 
@@ -189,10 +189,10 @@
         </Button>
 
         <!-- Save All Button (Neutral Outline) -->
-        <Button Grid.Column="1" Classes="outline" Command="{Binding SaveAllCommand}" Margin="8,0,0,0" IsEnabled="{Binding !IsLoading}">
+        <Button Grid.Column="1" Classes="outline" Command="{Binding SaveAllCommand}" Margin="8,0,0,0" ToolTip.Tip="Save All (Ctrl+S)" IsEnabled="{Binding !IsLoading}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="💾" VerticalAlignment="Center"/>
-            <TextBlock Text="Save All" VerticalAlignment="Center" FontWeight="Medium"/>
+            <TextBlock Text="Save All" VerticalAlignment="Center" FontWeight="Medium" IsVisible="{Binding ShowToolbarLabels}"/>
           </StackPanel>
         </Button>
 
@@ -200,7 +200,7 @@
         <Rectangle Grid.Column="2" Width="1" Fill="{DynamicResource AppBorderBrush}" Margin="12,3"/>
 
         <!-- Scan Recursively CheckBox Toggle -->
-        <CheckBox Grid.Column="3" IsChecked="{Binding IsRecursive}" Content="Scan Subfolders Recursively" VerticalAlignment="Center" Margin="0,0,12,0" IsEnabled="{Binding !IsLoading}"/>
+        <CheckBox Grid.Column="3" IsChecked="{Binding IsRecursive}" Content="{Binding RecursiveCheckBoxLabel}" ToolTip.Tip="Scan subfolders recursively" VerticalAlignment="Center" Margin="0,0,12,0" IsEnabled="{Binding !IsLoading}"/>
 
         <!-- Right Side Controls: Scrape, Refresh & Inspector Toggle (Neutral Outline Utilities) -->
         <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8">
@@ -214,35 +214,35 @@
           <Button Classes="outline" Click="BulkScrapeQueue_Click" ToolTip.Tip="Bulk Auto-Tag Queue" IsEnabled="{Binding !IsLoading}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="📚" VerticalAlignment="Center"/>
-              <TextBlock Text="Bulk Auto-Tag" VerticalAlignment="Center"/>
+              <TextBlock Text="Bulk Auto-Tag" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </Button>
 
           <Button Classes="outline" Command="{Binding SyncToKomgaCommand}" ToolTip.Tip="Sync modified metadata &amp; refresh Komga server" IsEnabled="{Binding !IsLoading}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="🌐" VerticalAlignment="Center"/>
-              <TextBlock Text="Sync to Komga" VerticalAlignment="Center"/>
+              <TextBlock Text="Sync to Komga" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </Button>
 
           <Button Classes="outline" Command="{Binding RefreshGridCommand}" ToolTip.Tip="Refresh Grid (F5)" IsEnabled="{Binding !IsLoading}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="🔄" VerticalAlignment="Center"/>
-              <TextBlock Text="Refresh" VerticalAlignment="Center"/>
+              <TextBlock Text="Refresh" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </Button>
 
-          <ToggleButton Classes="outline" IsChecked="{Binding IsRailVisible}" ToolTip.Tip="Toggle Library Rail">
+          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveRailVisible, Mode=OneWay}" Command="{Binding ToggleRailCommand}" ToolTip.Tip="Toggle Library Rail">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="📁" VerticalAlignment="Center"/>
-              <TextBlock Text="Rail" VerticalAlignment="Center"/>
+              <TextBlock Text="Rail" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </ToggleButton>
 
-          <ToggleButton Classes="outline" IsChecked="{Binding IsInspectorVisible}" ToolTip.Tip="Toggle Inspector Panel">
+          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveInspectorVisible, Mode=OneWay}" Command="{Binding ToggleInspectorCommand}" ToolTip.Tip="Toggle Inspector Panel">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="📋" VerticalAlignment="Center"/>
-              <TextBlock Text="Inspector" VerticalAlignment="Center"/>
+              <TextBlock Text="Inspector" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </ToggleButton>
         </StackPanel>
@@ -504,7 +504,7 @@
       </Grid.ColumnDefinitions>
 
       <!-- Column 0: Library Rail (Direction A) -->
-      <Border Grid.Column="0" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,1,0" IsVisible="{Binding IsRailVisible}">
+      <Border x:Name="RailPane" Grid.Column="0" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,1,0" IsVisible="{Binding EffectiveRailVisible}">
         <Grid RowDefinitions="Auto, Auto, *">
           
           <!-- Rail Header / Title -->
@@ -622,12 +622,12 @@
                     ResizeDirection="Columns" 
                     HorizontalAlignment="Center" 
                     VerticalAlignment="Stretch"
-                    IsVisible="{Binding IsRailVisible}" 
+                    IsVisible="{Binding ShowRailSplitter}" 
                     Focusable="False" 
                     ToolTip.Tip="Drag to resize Library Rail"/>
 
       <!-- Column 2: Center Spreadsheet DataGrid -->
-      <Grid Grid.Column="2" Margin="10" RowDefinitions="Auto, Auto, *">
+      <Grid x:Name="CenterPane" Grid.Column="2" Margin="10" RowDefinitions="Auto, Auto, *">
 
         <!-- Active Rail Filter Breadcrumb Banner -->
         <Border Grid.Row="0" Background="{DynamicResource AppPillGroupBackgroundBrush}" CornerRadius="4" Padding="8,4" Margin="0,0,0,6" IsVisible="{Binding HasActiveRailFilter}">
@@ -644,7 +644,7 @@
         
         <!-- Filter & Search Toolbar -->
         <Border Grid.Row="1" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1,1,1,0" CornerRadius="4,4,0,0" Padding="8,6">
-          <Grid ColumnDefinitions="Auto, *, Auto">
+          <Grid x:Name="FilterBarGrid" ColumnDefinitions="Auto, *, Auto" RowDefinitions="Auto, Auto">
             <!-- Segmented Filter Pills Group -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="Filter:" Foreground="{DynamicResource AppTextMutedBrush}" VerticalAlignment="Center" FontSize="12" Margin="0,0,4,0"/>
@@ -660,20 +660,20 @@
             </StackPanel>
 
             <!-- Quick Filter / Search Box -->
-            <TextBox Grid.Column="1" Text="{Binding FilterSearchText}" 
+            <TextBox x:Name="FilterSearchBox" Grid.Column="1" Text="{Binding FilterSearchText}" 
                      PlaceholderText="🔍 Filter list by file name, series, title, writer..." 
                      Margin="16,0" Padding="6,4" FontSize="11" Height="26"
                      Background="{DynamicResource AppInputBackgroundBrush}" Foreground="{DynamicResource AppTextPrimaryBrush}" BorderBrush="{DynamicResource AppInputBorderBrush}" CornerRadius="3"/>
 
             <!-- Status Count Badge -->
-            <TextBlock Grid.Column="2" Text="{Binding FilterStatusText}" 
+            <TextBlock x:Name="FilterStatusLabel" Grid.Column="2" Text="{Binding FilterStatusText}" 
                        Foreground="{DynamicResource AppTextMutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="4,0,2,0"/>
           </Grid>
         </Border>
 
         <!-- Comic DataGrid Table -->
         <DataGrid Grid.Row="2" Name="ComicsGrid" IsVisible="{Binding IsSpreadsheetView}" ItemsSource="{Binding DisplayedComics}" SelectedItem="{Binding ActiveComic}" 
-                  SelectionMode="Extended" CanUserSortColumns="True" CanUserResizeColumns="True"
+                  SelectionMode="Extended" CanUserSortColumns="True" CanUserResizeColumns="True" FrozenColumnCount="2"
                   Background="{DynamicResource AppDataGridBackgroundBrush}" AutoGenerateColumns="False" 
                   BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
                   GridLinesVisibility="All" HeadersVisibility="Column"
@@ -696,7 +696,7 @@
             </Style>
           </DataGrid.Styles>
           <DataGrid.Columns>
-            <DataGridCheckBoxColumn Header="Untagged" Binding="{Binding IsUntagged}" IsReadOnly="True" Width="95" MinWidth="95"/>
+            <DataGridCheckBoxColumn Header="Untagged" Binding="{Binding IsUntagged}" IsReadOnly="True" Width="110" MinWidth="110"/>
             <DataGridTemplateColumn Header="File Name" Width="240" MinWidth="160" SortMemberPath="FileName">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate x:DataType="vm:ComicItemViewModel">
@@ -921,12 +921,12 @@
                     ResizeDirection="Columns" 
                     HorizontalAlignment="Center" 
                     VerticalAlignment="Stretch"
-                    IsVisible="{Binding IsInspectorVisible}" 
+                    IsVisible="{Binding ShowInspectorSplitter}" 
                     Focusable="False" 
                     ToolTip.Tip="Drag to resize Inspector panel"/>
 
       <!-- Right Column: Details & Bulk Tools Sidebar -->
-      <Border Grid.Column="4" MinWidth="320" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1,0,0,0" Padding="15,15,10,15" IsVisible="{Binding IsInspectorVisible}">
+      <Border x:Name="InspectorPane" Grid.Column="4" MinWidth="320" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1,0,0,0" Padding="15,15,10,15" IsVisible="{Binding EffectiveInspectorVisible}">
         <TabControl Theme="{StaticResource {x:Type TabControl}}">
           
           <!-- Tab 1: Single Comic Inspector -->
