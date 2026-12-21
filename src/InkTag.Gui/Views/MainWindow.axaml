@@ -45,8 +45,8 @@
           <NativeMenuItem Header="Cover Wall" ToggleType="Radio" IsChecked="{Binding IsCoverWallView}" Click="NativeShowCoverWall_Click"/>
           <NativeMenuItemSeparator/>
           <NativeMenuItem Header="Scan Recursively" ToggleType="CheckBox" IsChecked="{Binding IsRecursive}"/>
-          <NativeMenuItem Header="Library Rail" ToggleType="CheckBox" IsChecked="{Binding IsRailVisible}"/>
-          <NativeMenuItem Header="Inspector Panel" ToggleType="CheckBox" IsChecked="{Binding IsInspectorVisible}"/>
+          <NativeMenuItem Header="Library" ToggleType="CheckBox" IsChecked="{Binding IsRailVisible}"/>
+          <NativeMenuItem Header="Details" ToggleType="CheckBox" IsChecked="{Binding IsInspectorVisible}"/>
           <NativeMenuItemSeparator/>
           <NativeMenuItem Header="Theme">
             <NativeMenu>
@@ -232,17 +232,17 @@
             </StackPanel>
           </Button>
 
-          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveRailVisible, Mode=OneWay}" Command="{Binding ToggleRailCommand}" ToolTip.Tip="Toggle Library Rail">
+          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveRailVisible, Mode=OneWay}" Command="{Binding ToggleRailCommand}" ToolTip.Tip="Show or hide the Library panel">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="📁" VerticalAlignment="Center"/>
-              <TextBlock Text="Rail" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
+              <TextBlock Text="Library" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </ToggleButton>
 
-          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveInspectorVisible, Mode=OneWay}" Command="{Binding ToggleInspectorCommand}" ToolTip.Tip="Toggle Inspector Panel">
+          <ToggleButton Classes="outline" IsChecked="{Binding EffectiveInspectorVisible, Mode=OneWay}" Command="{Binding ToggleInspectorCommand}" ToolTip.Tip="Show or hide the Details panel">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <TextBlock Text="📋" VerticalAlignment="Center"/>
-              <TextBlock Text="Inspector" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
+              <TextBlock Text="Details" VerticalAlignment="Center" IsVisible="{Binding ShowToolbarLabels}"/>
             </StackPanel>
           </ToggleButton>
         </StackPanel>
@@ -624,7 +624,7 @@
                     VerticalAlignment="Stretch"
                     IsVisible="{Binding ShowRailSplitter}" 
                     Focusable="False" 
-                    ToolTip.Tip="Drag to resize Library Rail"/>
+                    ToolTip.Tip="Drag to resize the Library panel"/>
 
       <!-- Column 2: Center Spreadsheet DataGrid -->
       <Grid x:Name="CenterPane" Grid.Column="2" Margin="10" RowDefinitions="Auto, Auto, *">
@@ -923,7 +923,7 @@
                     VerticalAlignment="Stretch"
                     IsVisible="{Binding ShowInspectorSplitter}" 
                     Focusable="False" 
-                    ToolTip.Tip="Drag to resize Inspector panel"/>
+                    ToolTip.Tip="Drag to resize the Details panel"/>
 
       <!-- Right Column: Details & Bulk Tools Sidebar -->
       <Border x:Name="InspectorPane" Grid.Column="4" MinWidth="320" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1,0,0,0" Padding="15,15,10,15" IsVisible="{Binding EffectiveInspectorVisible}">

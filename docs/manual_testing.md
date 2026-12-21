@@ -22,13 +22,13 @@ This file is the living ledger for tracking manual quality assurance activities,
 * **Date Added:** 2026-12-20
 * **Target Subsystems:** `InkTag.Gui` (`MainWindow`, `MainWindowViewModel`, `WindowWidthTier`)
 * **Environment / OS:** Linux / macOS / Windows (resize by dragging the window edge)
-* **Goal:** Verify the toolbar, filter bar, Rail and Inspector adapt cleanly at each width.
+* **Goal:** Verify the toolbar, filter bar, Library and Details adapt cleanly at each width.
 
 #### Manual Test Steps:
-- [ ] **Step 1 (Full, ≥1300px):** Open a folder of comics and maximize. Expected: all toolbar labels visible, Rail and Inspector inline, search box on the same row as the filter pills, no overlap with the "Showing X of Y" count.
-- [ ] **Step 2 (Compact, 1000–1299px):** Drag narrower. Expected: toolbar buttons except Open Folder and Auto-Tag become icon-only with tooltips, the checkbox reads "Recursive", the search box drops to its own row, the Inspector is no wider than ~320px, nothing is clipped at the right edge.
-- [ ] **Step 3 (Narrow, <1000px):** Drag narrower again. Expected: Rail and Inspector disappear and the grid fills the window. Click the Rail icon: the rail slides over the grid. Click a comic: the inspector overlay opens and the rail closes. Press `Esc`: the overlay closes.
-- [ ] **Step 4 (Preference preserved):** With the Rail visible at Full width, shrink to Narrow, toggle overlays, then widen back. Expected: Rail and Inspector return inline exactly as before, and overlays are closed.
+- [ ] **Step 1 (Full, ≥1300px):** Open a folder of comics and maximize. Expected: all toolbar labels visible, Library and Details inline, search box on the same row as the filter pills, no overlap with the "Showing X of Y" count.
+- [ ] **Step 2 (Compact, 1000–1299px):** Drag narrower. Expected: toolbar buttons except Open Folder and Auto-Tag become icon-only with tooltips, the checkbox reads "Recursive", the search box drops to its own row, the Details panel is no wider than ~320px, nothing is clipped at the right edge.
+- [ ] **Step 3 (Narrow, <1000px):** Drag narrower again. Expected: Library and Details disappear and the grid fills the window. Click the Library icon: the Library panel slides over the grid. Click a comic: the Details overlay opens and the Library panel closes. Press `Esc`: the overlay closes.
+- [ ] **Step 4 (Preference preserved):** With the Library panel visible at Full width, shrink to Narrow, toggle overlays, then widen back. Expected: Library and Details return inline exactly as before, and overlays are closed.
 - [ ] **Step 5 (Frozen columns):** In Library Grid, scroll the table horizontally. Expected: Untagged and File Name stay pinned.
 - [ ] **Step 6 (Minimum size):** Shrink to the minimum (800px). Expected: toolbar still fully visible.
 
@@ -335,7 +335,7 @@ This file is the living ledger for tracking manual quality assurance activities,
   3. In the "Browse" section, switch between "Series" and "Publisher" tabs.
   4. Click a series (e.g. "Spawn"): verify the grid filters to that series and a breadcrumb banner appears above the grid (`Filter: Series: Spawn [✕ Clear]`).
   5. Click `[✕ Clear]`: verify the filter resets and all comics are shown again.
-  6. Click the "Rail" toggle button in the toolbar (or View -> Library Rail): verify the rail collapses, and clicking again restores it.
+  6. Click the "Library" toggle button in the toolbar (or View -> Library): verify the rail collapses, and clicking again restores it.
 - [ ] **Step 4 (Verify Quick Actions & Batch Rollback on Dashboard):**
   1. On the Overview tab, verify Quick Action buttons: Bulk Auto-Tag, Bulk Rename, and Sync to Komga.
   2. Verify the "Last Batch Job" card displays recent batch information (or "No recent batch jobs recorded" if empty) and provides a "Roll Back Batch" button.
