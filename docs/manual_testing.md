@@ -17,6 +17,23 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Bulk Auto-Tag]: Rematch Score Integrity (Confidence / Cover Match per Row) + Multi-Row Scope
+* **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
+* **Date Added:** 2026-12-22
+* **Target Subsystems:** `InkTag.Core` (`BulkScrapeQueueService.RematchItemsWithSeriesCoreAsync`), `InkTag.Gui` (`BulkScrapeQueueWindow`, `SeriesSearchWizardWindow`)
+* **Environment / OS:** Any (requires ComicVine API key)
+* **Goal:** Verify rematch rows show their own per-row Confidence/Cover Match values again (previously all rows displayed the last-ranked item's scores, e.g. identical bogus 20 %), and that a multi-row wizard apply no longer re-tags the rest of the queue.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Reproduce old bug fixed):** Load `InkTag_Data/Attack on Titan`, run the queue, then highlight ~6 rows → right-click → **🧙 Series Search Wizard** → pick *Attack on Titan* (Carlsen "Band" volume) → Quick Apply. Expected: rows show **distinct, plausible** Confidence (mostly 95–100 %) and Cover Match values (e.g. Band 3/4 ≈ 98 %, Band 6 = 100 %) — not one identical value everywhere.
+- [ ] **Step 2 (Volume 1 really different):** Expected: the Band 1 row's Cover Match is genuinely low (~55 %) because that file's cover differs; its Confidence should still be high (issue + year text match).
+- [ ] **Step 3 (No queue-wide side effect):** With rows highlighted, the wizard must NOT show the "Rematch remaining unmatched comics in queue" checkbox, and after applying, rows of other series keep their previous status (no "Attack on Titan" candidates on e.g. Hadi Girl rows).
+- [ ] **Step 4 (Single-row flow unchanged):** Open the wizard on a single row (no multi-selection). Expected: checkbox visible again, checked by default, queue-wide rematch fires as before.
+- [ ] **Step 5 (Rematch without prior queue run):** Load a folder, do NOT click Start Queue, highlight several rows → wizard → apply. Expected: Cover Match badges/percentages are still computed (local cover hash generated on demand).
+
+#### Tester Notes:
+- 
+
 ### [Bulk Auto-Tag]: Series Search Wizard Applies to All Highlighted Rows
 * **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
 * **Date Added:** 2026-12-22

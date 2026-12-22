@@ -579,6 +579,15 @@ public class BulkScrapeTests
             Assert.Equal("Altaverse Two", queue[1].MatchedCandidate?.IssueTitle);
             Assert.Equal(BulkScrapeItemStatus.Matched, queue[0].Status);
             Assert.Equal(BulkScrapeItemStatus.Matched, queue[1].Status);
+
+            // Regression: shared candidate objects used to leak scores — after the last item was
+            // ranked, earlier rows displayed the LAST item's MatchConfidence (e.g. 0% / 20%).
+            // Every row must now keep the confidence computed against its OWN query.
+            Assert.NotSame(queue[0].MatchedCandidate, queue[1].MatchedCandidate);
+            Assert.True(queue[0].MatchedCandidate!.MatchConfidence >= 0.6,
+                $"Row 1 confidence was clobbered: {queue[0].MatchedCandidate.MatchConfidence:P0}");
+            Assert.True(queue[1].MatchedCandidate!.MatchConfidence >= 0.6,
+                $"Row 2 confidence was clobbered: {queue[1].MatchedCandidate.MatchConfidence:P0}");
         }
         finally
         {

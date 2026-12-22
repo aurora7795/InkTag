@@ -586,6 +586,33 @@ public class BulkScrapeQueueService
 
             try
             {
+                // Ensure the item has a local cover hash even when the main queue pipeline
+                // (ProcessQueueAsync) never ran for it — otherwise visual confirmation is silently lost.
+                if (item.LocalCoverHash == 0)
+                {
+                    try
+                    {
+                        var coverBytes = _metadataEditor.ExtractCoverImageBytes(item.FilePath);
+                        if (coverBytes != null && coverBytes.Length > 0)
+                        {
+                            ulong coverHash = PerceptualHashService.ComputeDHash(coverBytes);
+                            if (coverHash != 0)
+                            {
+                                item.LocalCoverHash = coverHash;
+                                item.LocalCoverBytes ??= coverBytes;
+                                item.LocalThumbnailBytes ??= PerceptualHashService.CreateThumbnail(coverBytes);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.LogWarning($"[BulkScrape] Rematch cover extraction failed for '{item.Filename}': {ex.Message}");
+                    }
+                }
+
+                // The shared volume issue objects act as a cover-hash cache across queue items.
+                // Scoring mutates them, so the ranked results must be cloned per item — otherwise a
+                // later item's ranking clobbers MatchConfidence/VisualSimilarity on rows already matched.
                 var candidatePool = volumeIssues.ToList();
 
                 // If specific issue number is needed and not present in initial 100, fetch specifically
@@ -623,7 +650,9 @@ public class BulkScrapeQueueService
                     }
                 }
 
-                var ranked = RankCandidatesAgainstLocalItem(item, candidatePool, options);
+                var ranked = RankCandidatesAgainstLocalItem(item, candidatePool, options)
+                    .Select(CloneSearchResult)
+                    .ToList();
                 if (ranked.Count > 0)
                 {
                     var top = ranked[0];
@@ -636,7 +665,9 @@ public class BulkScrapeQueueService
                             ulong page1Hash = PerceptualHashService.ComputeDHash(page1Bytes);
                             if (page1Hash != 0)
                             {
-                                var p1Ranked = RankCandidatesWithHash(item, candidatePool, page1Hash, options);
+                                var p1Ranked = RankCandidatesWithHash(item, candidatePool, page1Hash, options)
+                                    .Select(CloneSearchResult)
+                                    .ToList();
                                 if (p1Ranked.Count > 0)
                                 {
                                     var topP1 = p1Ranked[0];

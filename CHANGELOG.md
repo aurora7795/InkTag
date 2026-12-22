@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- **Clobbered Confidence & Cover Match scores after Rematch**: Both rematch pipelines shared one mutable ComicVine candidate object list across queue items, so ranking row *N* overwrote `MatchConfidence`/`VisualSimilarity` on candidates already assigned to rows *1…N-1*. Every re-matched row displayed the *last* ranked item's scores (e.g. an identical bogus 20 % across the whole selection while the matches were actually 95–100 %). Ranked results are now cloned per item (mirroring the main `ProcessQueueAsync` pipeline), so each row keeps its own scores. Rematch additionally computes the local cover dHash on demand when the main queue pipeline never ran for an item, restoring visual confirmation in that case (`BulkScrapeQueueService.RematchItemsWithSeriesCoreAsync`).
 
 ---
 
