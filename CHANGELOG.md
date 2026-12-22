@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **CI Workflow**: Added `.github/workflows/ci.yml` to build `InkTag.slnx` and run the unit tests on Ubuntu, Windows, and macOS for every push to `main` and every pull request, so platform-specific test failures surface before a release tag is pushed.
 
+### Fixed
+- **Series Search Wizard now applies to all highlighted Bulk Auto-Tag rows**: Choosing a series (e.g. *Solo Leveling - Altaverse*) via the queue context menu previously updated only the single row the menu was opened on. Now all highlighted rows are updated: the anchor row receives the exact issue picked in the wizard, and every other highlighted row is matched to its own issue within the chosen volume (parsed issue number + cover similarity ranking), overwriting previous candidates. Already-saved rows are never touched, the wizard shows a hint banner with the affected row count, and with a multi-row selection the queue-wide "Rematch remaining unmatched" side effect no longer fires (the selection is the scope). Single-row flows keep the checkbox exactly as before (`BulkScrapeQueueService.RematchSelectedItemsWithSeriesAsync`, `BulkScrapeQueueViewModel.RematchSelectedItemsWithSeriesAsync`, `BulkScrapeQueueWindow.ContextSeriesWizard_Click`).
+
+
 ---
 
 ## [0.17.0] - 2026-12-21

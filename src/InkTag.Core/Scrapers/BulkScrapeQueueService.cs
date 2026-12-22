@@ -525,6 +525,40 @@ public class BulkScrapeQueueService
             .Where(i => i.Status != BulkScrapeItemStatus.Saved && (i.Status == BulkScrapeItemStatus.Unmatched || i.Status == BulkScrapeItemStatus.LowConfidence || i.Status == BulkScrapeItemStatus.Error || i.MatchedCandidate == null))
             .ToList();
 
+        return await RematchItemsWithSeriesCoreAsync(targetList, volumeId, seriesTitle, volumeStartYear, options, progress, ct);
+    }
+
+    /// <summary>
+    /// Re-evaluates and matches an explicit list of user-chosen queue items against a series volume,
+    /// regardless of their current status (only already-saved items are skipped).
+    /// Used when a series is applied to multiple highlighted rows at once.
+    /// </summary>
+    public async Task<int> RematchSelectedItemsWithSeriesAsync(
+        IEnumerable<BulkScrapeQueueItem> items,
+        string volumeId,
+        string seriesTitle,
+        int? volumeStartYear,
+        BulkScrapeOptions options,
+        IProgress<BulkScrapeProgressReport>? progress = null,
+        CancellationToken ct = default)
+    {
+        var targetList = items
+            .Where(i => i.Status != BulkScrapeItemStatus.Saved)
+            .Distinct()
+            .ToList();
+
+        return await RematchItemsWithSeriesCoreAsync(targetList, volumeId, seriesTitle, volumeStartYear, options, progress, ct);
+    }
+
+    private async Task<int> RematchItemsWithSeriesCoreAsync(
+        IList<BulkScrapeQueueItem> targetList,
+        string volumeId,
+        string seriesTitle,
+        int? volumeStartYear,
+        BulkScrapeOptions options,
+        IProgress<BulkScrapeProgressReport>? progress,
+        CancellationToken ct)
+    {
         if (targetList.Count == 0) return 0;
 
         AppLogger.LogInfo($"[BulkScrape] Rematching {targetList.Count} items against chosen series '{seriesTitle}' (Volume {volumeId})...");
@@ -548,7 +582,7 @@ public class BulkScrapeQueueService
 
             item.Status = BulkScrapeItemStatus.ComparingVisuals;
             item.StatusMessage = $"Rematching against '{seriesTitle}'...";
-            ReportProgress(progress, queueList, i + 1, item, item.StatusMessage);
+            ReportProgress(progress, targetList, i + 1, item, item.StatusMessage);
 
             try
             {
@@ -658,7 +692,7 @@ public class BulkScrapeQueueService
                 item.IsSelected = false;
             }
 
-            ReportProgress(progress, queueList, i + 1, item, item.StatusMessage);
+            ReportProgress(progress, targetList, i + 1, item, item.StatusMessage);
 
             if (options.DiscardCoverBytesAfterHash)
             {

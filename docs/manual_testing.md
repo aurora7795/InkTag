@@ -17,6 +17,27 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Bulk Auto-Tag]: Series Search Wizard Applies to All Highlighted Rows
+* **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
+* **Date Added:** 2026-12-22
+* **Target Subsystems:** `InkTag.Gui` (`BulkScrapeQueueWindow`, `SeriesSearchWizardWindow`, `BulkScrapeQueueViewModel`), `InkTag.Core` (`BulkScrapeQueueService.RematchSelectedItemsWithSeriesAsync`)
+* **Environment / OS:** Any (requires ComicVine API key)
+* **Goal:** Verify the Series Search Wizard now updates every highlighted queue row instead of only one.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Setup):** Open the folder with the Solo Leveling files (e.g. `InkTag_Data/Solo Leveling`) via **Bulk Auto-Tag** and start the queue so all rows are loaded.
+- [ ] **Step 2 (Multi-select):** Highlight several rows of the same series (Ctrl/Shift click). Right-click → **🧙 Series Search Wizard...**
+* Expected: the wizard's step 2 header shows a green hint like "⚡ N queue rows selected — this series will be applied to all of them, each matched to its own issue."
+- [ ] **Step 3 (Apply):** Search the series, choose the volume (e.g. *Solo Leveling: Altaverse*), pick the issue that matches the highlighted anchor row, click **⚡ Quick Apply All**.
+* Expected: the anchor row shows `Matched` with the picked issue; all other highlighted rows get re-evaluated against the same volume and each shows its own issue number (status bar: "Series '…' applied: X of Y selected row(s) matched.").
+- [ ] **Step 4 (Per-issue correctness):** Spot-check 2–3 rows (e.g. file `#3` matched to issue #3, not #1). Rows without a parsable issue number may land in **Review Needed** — verify their candidate list comes from the chosen volume.
+- [ ] **Step 5 (Saved rows untouched):** With at least one already **Saved** row still highlighted, repeat the wizard. Expected: the Saved row keeps its old metadata (status bar counts it as skipped/not eligible).
+- [ ] **Step 6 (Regression — single row):** Open the wizard on a single (un-highlighted) row. Expected: no green banner, behavior identical to before (only that row updated; "Rematch remaining unmatched" checkbox unchanged).
+- [ ] **Step 7 (Write):** Click **💾 Apply Matched to Comic Archives** and verify the written `ComicInfo.xml` of several files contains the chosen volume's series title and the correct per-file issue numbers.
+
+#### Tester Notes:
+- 
+
 ### [UI Review]: Grid Rename, Status Column, Distinct Icons, Accessible Names, De-duplicated Info
 * **Branch / Commit:** `feat/ui-review-quick-fixes`
 * **Date Added:** 2026-12-21

@@ -332,8 +332,18 @@ public partial class BulkScrapeQueueWindow : Window
                 return;
             }
 
+            // Capture the full multi-selection up-front: when the user highlights several rows
+            // (e.g. all "Solo Leveling" volumes) the chosen series should be applied to all of them,
+            // not only to the row the context menu was opened on.
+            var highlightedRows = QueueDataGrid.SelectedItems?.OfType<BulkScrapeItemViewModel>().ToList()
+                                  ?? new List<BulkScrapeItemViewModel>();
+            if (!highlightedRows.Contains(itemVm))
+            {
+                highlightedRows.Add(itemVm);
+            }
+
             string initialQuery = !string.IsNullOrWhiteSpace(itemVm.ParsedSeries) ? itemVm.ParsedSeries : (itemVm.Item.ExistingComic?.Series ?? "");
-            var wizard = new SeriesSearchWizardWindow(initialQuery, itemVm.Item.LocalCoverHash != 0 ? itemVm.Item.LocalCoverHash : null, itemVm.FilePath, isBulkQueueMode: true);
+            var wizard = new SeriesSearchWizardWindow(initialQuery, itemVm.Item.LocalCoverHash != 0 ? itemVm.Item.LocalCoverHash : null, itemVm.FilePath, isBulkQueueMode: true, bulkSelectionCount: highlightedRows.Count);
             await wizard.ShowDialog(this);
 
             if (wizard.WasApplied && wizard.SelectedResult != null)
@@ -347,7 +357,17 @@ public partial class BulkScrapeQueueWindow : Window
                 {
                     vm.UpdateCounts();
 
-                    if (wizard.ApplySeriesToRemainingUnmatched && wizard.ChosenSeries != null)
+                    // Apply the chosen series to the remaining highlighted rows: each one is matched
+                    // to its own issue within the series (parsed issue number + cover similarity).
+                    var otherRows = highlightedRows.Where(r => r != itemVm).ToList();
+                    if (otherRows.Count > 0 && wizard.ChosenSeries != null)
+                    {
+                        await vm.RematchSelectedItemsWithSeriesAsync(wizard.ChosenSeries, otherRows);
+                    }
+
+                    // The queue-wide rematch checkbox only applies to the single-row flow. With an
+                    // explicit multi-row selection the selection IS the scope — never touch other rows.
+                    if (otherRows.Count == 0 && wizard.ApplySeriesToRemainingUnmatched && wizard.ChosenSeries != null)
                     {
                         _ = vm.RematchUnmatchedWithSeriesAsync(wizard.ChosenSeries);
                     }

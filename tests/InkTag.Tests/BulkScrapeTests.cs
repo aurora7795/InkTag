@@ -537,4 +537,129 @@ public class BulkScrapeTests
         Assert.NotNull(item.LocalThumbnailBytes);
         Assert.Equal(3, item.LocalThumbnailBytes.Length);
     }
+
+    [Fact]
+    public async Task RematchSelectedItemsWithSeriesAsync_RemarksAlreadyMatchedRows_AndAssignsOwnIssuePerRow()
+    {
+        string cbz1 = CreateTestCbzWithCover("Solo Leveling 001.cbz");
+        string cbz2 = CreateTestCbzWithCover("Solo Leveling 002.cbz");
+
+        try
+        {
+            var mockProvider = new MockScraperProvider
+            {
+                VolumeIssues = new List<ComicSearchResult>
+                {
+                    new ComicSearchResult { IssueId = "alt-101", SeriesTitle = "Solo Leveling: Altaverse", IssueNumber = "001", IssueTitle = "Altaverse One" },
+                    new ComicSearchResult { IssueId = "alt-102", SeriesTitle = "Solo Leveling: Altaverse", IssueNumber = "002", IssueTitle = "Altaverse Two" }
+                }
+            };
+
+            var settingsService = new AppSettingsService();
+            settingsService.Settings.ComicVineApiKey = "mock_key";
+            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
+
+            var queue = queueService.CreateQueue(new[] { cbz1, cbz2 });
+
+            // Simulate rows that were already (wrongly) auto-matched to a different volume
+            queue[0].Status = BulkScrapeItemStatus.Matched;
+            queue[0].MatchedCandidate = new ComicSearchResult { IssueId = "wrong-1", SeriesTitle = "Solo Leveling (KR)", IssueNumber = "001", IssueTitle = "Korean Chapter 1" };
+            queue[1].Status = BulkScrapeItemStatus.Matched;
+            queue[1].MatchedCandidate = new ComicSearchResult { IssueId = "wrong-2", SeriesTitle = "Solo Leveling (KR)", IssueNumber = "002", IssueTitle = "Korean Chapter 2" };
+
+            var options = new BulkScrapeOptions { ConfidenceThreshold = 0.35 };
+
+            int matched = await queueService.RematchSelectedItemsWithSeriesAsync(
+                queue, "4050-99999", "Solo Leveling: Altaverse", 2023, options);
+
+            Assert.Equal(2, matched);
+            // Each row must receive its own issue inside the chosen series
+            Assert.Equal("Altaverse One", queue[0].MatchedCandidate?.IssueTitle);
+            Assert.Equal("Altaverse Two", queue[1].MatchedCandidate?.IssueTitle);
+            Assert.Equal(BulkScrapeItemStatus.Matched, queue[0].Status);
+            Assert.Equal(BulkScrapeItemStatus.Matched, queue[1].Status);
+        }
+        finally
+        {
+            if (File.Exists(cbz1)) File.Delete(cbz1);
+            if (File.Exists(cbz2)) File.Delete(cbz2);
+        }
+    }
+
+    [Fact]
+    public async Task RematchSelectedItemsWithSeriesAsync_SkipsAlreadySavedItems()
+    {
+        string cbz1 = CreateTestCbzWithCover("Solo Leveling 001.cbz");
+
+        try
+        {
+            var mockProvider = new MockScraperProvider
+            {
+                VolumeIssues = new List<ComicSearchResult>
+                {
+                    new ComicSearchResult { IssueId = "alt-101", SeriesTitle = "Solo Leveling: Altaverse", IssueNumber = "001", IssueTitle = "Altaverse One" }
+                }
+            };
+
+            var settingsService = new AppSettingsService();
+            settingsService.Settings.ComicVineApiKey = "mock_key";
+            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
+
+            var queue = queueService.CreateQueue(new[] { cbz1 });
+            queue[0].Status = BulkScrapeItemStatus.Saved;
+            queue[0].MatchedCandidate = new ComicSearchResult { IssueId = "saved-1", SeriesTitle = "Solo Leveling (KR)", IssueNumber = "001", IssueTitle = "Already Saved" };
+
+            var options = new BulkScrapeOptions { ConfidenceThreshold = 0.35 };
+
+            int matched = await queueService.RematchSelectedItemsWithSeriesAsync(
+                queue, "4050-99999", "Solo Leveling: Altaverse", 2023, options);
+
+            Assert.Equal(0, matched);
+            Assert.Equal("Already Saved", queue[0].MatchedCandidate?.IssueTitle);
+        }
+        finally
+        {
+            if (File.Exists(cbz1)) File.Delete(cbz1);
+        }
+    }
+
+    [Fact]
+    public async Task RematchUnmatchedItemsWithSeriesAsync_DoesNotTouchAlreadyMatchedItems()
+    {
+        string cbz1 = CreateTestCbzWithCover("Solo Leveling 001.cbz");
+
+        try
+        {
+            var mockProvider = new MockScraperProvider
+            {
+                VolumeIssues = new List<ComicSearchResult>
+                {
+                    new ComicSearchResult { IssueId = "alt-101", SeriesTitle = "Solo Leveling: Altaverse", IssueNumber = "001", IssueTitle = "Altaverse One" }
+                }
+            };
+
+            var settingsService = new AppSettingsService();
+            settingsService.Settings.ComicVineApiKey = "mock_key";
+            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
+
+            var queue = queueService.CreateQueue(new[] { cbz1 });
+            queue[0].Status = BulkScrapeItemStatus.Matched;
+            queue[0].MatchedCandidate = new ComicSearchResult { IssueId = "keep-1", SeriesTitle = "Solo Leveling (KR)", IssueNumber = "001", IssueTitle = "Keep Me" };
+
+            var options = new BulkScrapeOptions { ConfidenceThreshold = 0.35 };
+
+            int matched = await queueService.RematchUnmatchedItemsWithSeriesAsync(
+                queue, "4050-99999", "Solo Leveling: Altaverse", 2023, options);
+
+            Assert.Equal(0, matched);
+            Assert.Equal("Keep Me", queue[0].MatchedCandidate?.IssueTitle);
+        }
+        finally
+        {
+            if (File.Exists(cbz1)) File.Delete(cbz1);
+        }
+    }
 }
