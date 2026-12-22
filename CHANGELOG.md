@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **CI Workflow**: Added `.github/workflows/ci.yml` to build `InkTag.slnx` and run the unit tests on Ubuntu, Windows, and macOS for every push to `main` and every pull request, so platform-specific test failures surface before a release tag is pushed.
+- **Publisher & Imprint written for user-chosen volume matches**: ComicVine stores publisher/imprint on the volume and returns them as `null` in issue detail payloads, so saved archives never received a Publisher — even when the wizard clearly showed one. `ComicVineProvider.FetchComicMetadataAsync` now enriches every issue detail with the volume's `publisher.name`/`imprint.name` (cached under `cv_volume_*`, one extra API hit per volume per batch, fails soft). Writing is provenance-gated (`BulkScrapeQueueItem.VolumeUserChosen`): the fields are only saved when the user explicitly picked the volume (Series Search Wizard, "Rematch unmatched" with a chosen series, or manual candidate confirmation), because automatic ranking cannot distinguish publisher editions — licensed reprints frequently share near-identical cover art, so an automatic match may confidently land on the wrong edition. Fully automatic paths (queue `ProcessQueueAsync`, CLI `scrape`, MCP auto-scrape) leave Publisher/Imprint untouched.
 
 ---
 
