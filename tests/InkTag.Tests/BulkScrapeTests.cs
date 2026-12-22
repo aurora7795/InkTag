@@ -161,7 +161,10 @@ public class BulkScrapeTests
 
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
 
             var queue = queueService.CreateQueue(new[] { cbz1, cbz2 });
@@ -209,7 +212,10 @@ public class BulkScrapeTests
 
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
 
             var queue = queueService.CreateQueue(new[] { cbz1, cbz2 });
@@ -278,7 +284,10 @@ public class BulkScrapeTests
 
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var editor = new MetadataEditor();
             var queueService = new BulkScrapeQueueService(scraperService, editor, settingsService);
 
@@ -325,7 +334,10 @@ public class BulkScrapeTests
 
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var editor = new MetadataEditor();
             var queueService = new BulkScrapeQueueService(scraperService, editor, settingsService);
 
@@ -552,7 +564,10 @@ public class BulkScrapeTests
             var mockProvider = new MockScraperProvider();
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
 
             // 1. Process with DiscardCoverBytesAfterHash = true (default)
@@ -624,7 +639,10 @@ public class BulkScrapeTests
 
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
 
             var queue = queueService.CreateQueue(new[] { cbz1, cbz2 });
@@ -680,7 +698,10 @@ public class BulkScrapeTests
 
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
 
             var queue = queueService.CreateQueue(new[] { cbz1 });
@@ -718,7 +739,10 @@ public class BulkScrapeTests
 
             var settingsService = new AppSettingsService();
             settingsService.Settings.ComicVineApiKey = "mock_key";
-            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            // Disposed explicitly: MetadataScraperService carries a debounced background cache
+            // flush timer; disposing synchronously prevents cross-test async bleed into
+            // process-global state (AppLogger/settings tests in the same assembly).
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
             var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
 
             var queue = queueService.CreateQueue(new[] { cbz1 });
