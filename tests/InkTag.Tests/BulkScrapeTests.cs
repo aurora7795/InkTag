@@ -421,7 +421,74 @@ public class BulkScrapeTests
         Assert.Contains("The Avengers", vm.ConfidenceTooltip);
         Assert.Contains("#63", vm.ConfidenceTooltip);
         Assert.Contains("94%", vm.ConfidenceTooltip);
-        Assert.Contains("Volume Start: 1963", vm.ConfidenceTooltip);
+        Assert.Contains("volume run from 1963", vm.ConfidenceTooltip);
+    }
+
+    [Fact]
+    public void ConfidenceTooltip_YearMismatchShowsHonestPenaltyInsteadOfFakeCheckmark()
+    {
+        // Regression: the tooltip used to print "✓ Year" for ANY candidate year, even when the
+        // scoring applied a -0.40 severe-mismatch penalty — confusing rows like "50% but all ✓".
+        var item = new BulkScrapeQueueItem
+        {
+            FilePath = "/tmp/Solo Leveling - 07.cbz",
+            ParsedQuery = new ComicSearchQuery
+            {
+                Series = "Solo Leveling",
+                IssueNumber = "7",
+                Year = 2022
+            },
+            LocalCoverBytes = new byte[] { 1, 2, 3 },
+            LocalCoverHash = 0xAAAAAAAAAAAAAAAAUL
+        };
+
+        var candidate = new ComicSearchResult
+        {
+            SeriesTitle = "Solo Leveling",
+            IssueNumber = "7",
+            CoverDate = "2025-04-01",
+            VisualSimilarity = 0.86,
+            MatchConfidence = 0.50
+        };
+
+        var vm = new InkTag.Gui.ViewModels.BulkScrapeItemViewModel(item);
+        vm.MatchedCandidate = candidate;
+
+        var tooltip = vm.ConfidenceTooltip;
+        Assert.Contains("✓ Series", tooltip);
+        Assert.Contains("✓ Issue", tooltip);
+        Assert.Contains("✗ Year", tooltip);
+        Assert.Contains("SEVERE MISMATCH", tooltip);
+    }
+
+    [Fact]
+    public void CalculateConfidence_ExactSeriesAndIssueMatch_RecoversConfidenceFromContextFreeWizardScore()
+    {
+        // Regression: candidates fetched in the Series Search Wizard were scored against the
+        // series-level query only (no issue number), freezing MatchConfidence at ~50 %. When the
+        // anchor row adopts such a candidate it must be re-scored against the row's own query —
+        // exact series + exact issue then yields a high confidence again.
+        const ulong hash = 0x1F1F1F1F1F1F1F1FUL;
+
+        var wizardStageCandidate = new ComicSearchResult
+        {
+            SeriesTitle = "Solo Leveling",
+            IssueNumber = "7",
+            CoverDate = "2023-04-01",
+            CoverHash = hash
+        };
+
+        // Series-only query WITHOUT cover hash (exactly what the wizard does when fetching the
+        // issue list — CalculateConfidence is called there without the local hash): no issue and
+        // no visual bonus possible, confidence freezes at ~50 %.
+        var seriesOnlyQuery = new ComicSearchQuery { Series = "Solo Leveling" };
+        double contextFreeScore = ComicVineProvider.CalculateConfidence(wizardStageCandidate, seriesOnlyQuery);
+        Assert.True(contextFreeScore < 0.8, $"Series-only scoring should be mediocre, was {contextFreeScore:P0}");
+
+        // Row's own query (what the anchor adoption now uses): exact issue + exact year.
+        var rowQuery = new ComicSearchQuery { Series = "Solo Leveling", IssueNumber = "7", Year = 2023 };
+        double rescored = ComicVineProvider.CalculateConfidence(wizardStageCandidate, rowQuery, hash);
+        Assert.True(rescored >= 0.95, $"Rescored confidence should be >= 95 %, was {rescored:P0}");
     }
 
     [Fact]

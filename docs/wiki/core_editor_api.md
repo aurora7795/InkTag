@@ -194,7 +194,6 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
   * `RematchUnmatchedItemsWithSeriesAsync(queue, volumeId, seriesTitle, volumeStartYear, options, progress, ct)`: Re-evaluates all un-saved queue items that are currently unmatched, review-needed, errored, or candidate-less against a user-chosen ComicVine volume. Already matched items are left untouched.
   * `RematchSelectedItemsWithSeriesAsync(items, volumeId, seriesTitle, volumeStartYear, options, progress, ct)`: Same per-item volume matching as the rematch pipeline, but applied to an explicit list of user-highlighted queue items regardless of their current status (only already-saved items are skipped). Used when a series chosen in the Series Search Wizard is applied to several selected rows at once — each row is matched to its own issue via parsed issue number and cover similarity ranking.
   * Rematch pipeline invariants: the fetched volume issue list is shared across queue items solely as a cover-hash cache; ranking mutates candidates, so ranked lists and `MatchedCandidate` are cloned per item (`CloneSearchResult`) to keep each row's `MatchConfidence`/`VisualSimilarity` isolated. Items lacking a local cover hash get one extracted and hashed on demand before ranking.
-
   * `ApplyMatchedMetadataAsync(...)`: Writes matched ComicVine metadata back to comic archives on disk with automated pre-write backup snapshotting.
 
 ### Scraper Networking & Lifecycle

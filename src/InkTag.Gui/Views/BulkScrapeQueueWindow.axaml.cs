@@ -348,6 +348,14 @@ public partial class BulkScrapeQueueWindow : Window
 
             if (wizard.WasApplied && wizard.SelectedResult != null)
             {
+                // The wizard scores its candidates against the series-level query only (no issue
+                // number), so the picked result carries a low, context-free MatchConfidence (~50 %).
+                // Re-score it against THIS row's parsed query + local cover so the Confidence column
+                // reflects the real issue match and cover similarity, exactly like ScraperMatchWindow does.
+                var anchorHash = itemVm.Item.LocalCoverHash != 0 ? itemVm.Item.LocalCoverHash : (ulong?)null;
+                wizard.SelectedResult.MatchConfidence = InkTag.Core.Scrapers.ComicVineProvider.CalculateConfidence(
+                    wizard.SelectedResult, itemVm.Item.ParsedQuery, anchorHash);
+
                 itemVm.MatchedCandidate = wizard.SelectedResult;
                 itemVm.Status = BulkScrapeItemStatus.Matched;
                 itemVm.StatusMessage = $"Manually matched: {wizard.SelectedResult.SeriesTitle} #{wizard.SelectedResult.IssueNumber}";

@@ -17,6 +17,23 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Wizard/Confidence]: Anchor Row Rescoring + Honest Confidence Tooltip
+* **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
+* **Date Added:** 2026-12-22
+* **Target Subsystems:** `InkTag.Gui` (`BulkScrapeQueueWindow`, `MainWindow`, `BulkScrapeItemViewModel`)
+* **Environment / OS:** Any (requires ComicVine API key)
+* **Goal:** Verify wizard-picked matches on the anchor row show correct (high) Confidence instead of ~50 %, and that the tooltip now honestly shows what the scorer compared (especially the Year line).
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Anchor rescoring):** Load `InkTag_Data/Solo Leveling`, start the queue, open the wizard on row `08` (right-click → Series Search Wizard → pick the altraverse *Band 8* issue → Quick Apply). Expected: Confidence ≈ 90–100 % (not 50 %), status Matched. Same for row `07`.
+- [ ] **Step 2 (Tooltip truth):** Hover the Confidence cell of a healthy row. Expected: `✓ Series: 'Solo Leveling' (file: 'Solo Leveling')`, `✓ Issue: #8 (file: '8')`, `✓ Year: 2023 = candidate 2023`, `✓ Cover Visual Match: …`.
+- [ ] **Step 3 (Tooltip penalty visibility):** Find a row with a wrong year (e.g. an old mistagged file). Expected: tooltip line like `✗ Year: file 2022 vs candidate 2025 (SEVERE MISMATCH — confidence penalty applied)` — no more unconditional ✓.
+- [ ] **Step 4 (Main-window wizard):** Single comic in the main grid → Tools menu → Series Search Wizard → Quick Apply. Expected: Details panel / confidence badge shows the re-scored high confidence, and saving writes correct metadata.
+- [ ] **Step 5 (Regression):** Compare & Apply Fields path from the wizard still opens the diff dialog with the picked candidate.
+
+#### Tester Notes:
+- 
+
 ### [Bulk Auto-Tag]: Rematch Score Integrity (Confidence / Cover Match per Row) + Multi-Row Scope
 * **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
 * **Date Added:** 2026-12-22
