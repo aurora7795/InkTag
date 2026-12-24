@@ -194,6 +194,14 @@ public class ComicInfo
     [XmlElement("Pages")]
     public PageCollection? Pages { get; set; }
 
+    /// <summary>
+    /// Elements in the source XML that this model does not know about (e.g. Translator, GTIN, StoryArcNumber).
+    /// Kept so that saving an edit never deletes tags written by other tools. Deliberately a field, not a
+    /// property: property reflection (JSON patching, diffs, merging) and JSON serialization must not see it.
+    /// </summary>
+    [XmlAnyElement]
+    public System.Xml.XmlElement[]? UnknownElements;
+
     /// <summary>Returns true if the issue has at least Series or Title populated.</summary>
     [XmlIgnore]
     public bool HasEssentialMetadata => !string.IsNullOrWhiteSpace(Series) || !string.IsNullOrWhiteSpace(Title);

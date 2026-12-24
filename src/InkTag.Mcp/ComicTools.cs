@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using InkTag.Core;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace InkTag.Mcp;
@@ -166,7 +167,7 @@ public static class ComicTools
         }
 
         string patchJson = patch.GetRawText();
-        var result = AgentOperations.UpdatePath(_editor, path, patchJson, dryRun, recursive);
+        var result = AgentOperations.UpdatePath(_editor, path, patchJson, dryRun, recursive, IsPathAllowed);
 
         if (!result.IsDirectory)
         {
@@ -192,78 +193,77 @@ public static class ComicTools
         }
     }
 
+    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"];
+
+    /// <summary>
+    /// Identifies an image by its signature. Archive entry names are untrusted, so the extension proves nothing.
+    /// </summary>
+    private static string? DetectImageMimeType(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])) return "image/jpeg";
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G'])) return "image/png";
+        if (bytes.StartsWith("GIF8"u8)) return "image/gif";
+        if (bytes.StartsWith("BM"u8)) return "image/bmp";
+        if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..].StartsWith("WEBP"u8)) return "image/webp";
+        return null;
+    }
+
     [McpServerTool, Description("Extracts front cover or specific page art from a comic archive for multimodal vision inspection.")]
-    public static object ExtractCoverImage(
+    public static IEnumerable<ContentBlock> ExtractCoverImage(
         [Description("Path to comic archive (.cbz / .cbr)")] string path,
         [Description("0-based page index to extract (default 0 for cover)")] int pageIndex = 0,
-        [Description("Optional destination file path for image")] string? outputPath = null,
-        [Description("If true, returns base64 encoded image bytes")] bool returnBase64 = false)
+        [Description("Optional destination path. Must be a new file with an image extension; existing files are never overwritten.")] string? outputPath = null,
+        [Description("If true, returns the image itself for visual inspection")] bool returnBase64 = false)
     {
         ValidatePathAccess(path);
-        bool hasExplicitOutputPath = !string.IsNullOrEmpty(outputPath);
-        if (hasExplicitOutputPath)
+        bool writeFile = !string.IsNullOrEmpty(outputPath) || !returnBase64;
+        if (writeFile)
         {
             EnsureWriteAccess("ExtractCoverImage");
-            ValidatePathAccess(outputPath!);
+            outputPath = string.IsNullOrEmpty(outputPath)
+                ? Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}{(pageIndex > 0 ? $"_page{pageIndex + 1}" : "_cover")}.jpg")
+                : outputPath;
+            ValidatePathAccess(outputPath);
+
+            if (!ImageExtensions.Contains(Path.GetExtension(outputPath), StringComparer.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException($"Output path must end in one of: {string.Join(", ", ImageExtensions)}.", nameof(outputPath));
+            }
+            if (File.Exists(outputPath))
+            {
+                throw new IOException($"Output file '{outputPath}' already exists. Choose a new path.");
+            }
         }
-        else if (!returnBase64)
+
+        byte[]? bytes = _editor.ExtractCoverImageBytes(path, pageIndex);
+        if (bytes == null || bytes.Length == 0)
         {
-            EnsureWriteAccess("ExtractCoverImage");
+            throw new InvalidOperationException($"Failed to extract image at page index {pageIndex}.");
         }
 
-        bool isEphemeralTempFile = false;
-        if (string.IsNullOrEmpty(outputPath))
+        string mimeType = DetectImageMimeType(bytes)
+            ?? throw new InvalidDataException($"Page {pageIndex + 1} is not a recognised image.");
+
+        if (writeFile)
         {
-            string suffix = pageIndex > 0 ? $"_page{pageIndex + 1}.jpg" : "_cover.jpg";
-            outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}{suffix}");
-            if (!returnBase64)
-            {
-                ValidatePathAccess(outputPath);
-            }
-            else
-            {
-                isEphemeralTempFile = true;
-            }
+            string? directory = Path.GetDirectoryName(Path.GetFullPath(outputPath!));
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            using var output = new FileStream(outputPath!, FileMode.CreateNew, FileAccess.Write);
+            output.Write(bytes);
         }
 
-        try
+        var content = new List<ContentBlock>
         {
-            string? extracted = _editor.ExtractCoverImage(path, outputPath, pageIndex);
-            if (extracted == null || !File.Exists(extracted))
+            new TextContentBlock
             {
-                throw new InvalidOperationException($"Failed to extract image at page index {pageIndex}.");
+                Text = writeFile ? $"Page {pageIndex + 1} extracted to: {outputPath}" : $"Page {pageIndex + 1} extracted (in-memory)"
             }
-
-            if (returnBase64)
-            {
-                byte[] bytes = File.ReadAllBytes(extracted);
-                string b64 = Convert.ToBase64String(bytes);
-                string mime = extracted.EndsWith(".png") ? "image/png" : "image/jpeg";
-
-                return new
-                {
-                    content = new object[]
-                    {
-                        new { type = "text", text = isEphemeralTempFile ? $"Page {pageIndex + 1} extracted (in-memory)" : $"Page {pageIndex + 1} extracted to {extracted}" },
-                        new
-                        {
-                            type = "image",
-                            data = b64,
-                            mimeType = mime
-                        }
-                    }
-                };
-            }
-
-            return $"Cover image extracted to: {extracted}";
-        }
-        finally
+        };
+        if (returnBase64)
         {
-            if (isEphemeralTempFile && File.Exists(outputPath))
-            {
-                try { File.Delete(outputPath); } catch { }
-            }
+            content.Add(ImageContentBlock.FromBytes(bytes, mimeType));
         }
+        return content;
     }
 
     [McpServerTool, Description("Removes a specific page (or provider title/intro page at index 0) from a comic archive. Defaults to dryRun=true (preview only). Set dryRun=false to commit the removal.")]
@@ -314,7 +314,7 @@ public static class ComicTools
     {
         ValidatePathAccess(directory);
         var fieldsList = missingFields?.ToList() ?? new List<string>();
-        var scanResult = AgentOperations.ScanDirectory(_editor, directory, fieldsList, recursive, onlyUntagged);
+        var scanResult = AgentOperations.ScanDirectory(_editor, directory, fieldsList, recursive, onlyUntagged, IsPathAllowed);
 
         var comicsForJson = scanResult.Items.Select(item => new
         {
@@ -500,10 +500,7 @@ public static class ComicTools
             settingsService.Settings.ComicVineApiKey = apiKey;
         }
 
-        var searchOption = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-        var files = Directory.GetFiles(directory, "*.*", searchOption)
-            .Where(MetadataEditor.IsSupportedComicFile)
-            .ToList();
+        var files = AgentOperations.CollectComicFiles(directory, recursive, IsPathAllowed);
 
         using var scraperService = new InkTag.Core.Scrapers.MetadataScraperService(settingsService);
         var queueService = new InkTag.Core.Scrapers.BulkScrapeQueueService(scraperService, _editor, settingsService);
@@ -519,7 +516,7 @@ public static class ComicTools
         };
 
         var summaryReport = await queueService.ProcessQueueAsync(queue, options, ct: cancellationToken);
-        string batchJobId = "batch_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N")[..6];
+        string batchJobId = InkTag.Core.Backup.MetadataBackupService.NewBatchJobId();
 
         if (!dryRun)
         {
@@ -565,7 +562,7 @@ public static class ComicTools
             EnsureWriteAccess("RenameComicFiles");
         }
 
-        var filesToProcess = AgentOperations.CollectComicFiles(path, recursive);
+        var filesToProcess = AgentOperations.CollectComicFiles(path, recursive, IsPathAllowed);
 
         var items = filesToProcess.Select(f =>
         {
@@ -706,7 +703,7 @@ public static class ComicTools
         }
         else if (Directory.Exists(path))
         {
-            var files = AgentOperations.CollectComicFiles(path, recursive: false)
+            var files = AgentOperations.CollectComicFiles(path, recursive: false, IsPathAllowed)
                 .Select(f => (FilePath: f, Info: _editor.ReadMetadata(f)))
                 .ToList();
 
@@ -796,6 +793,8 @@ public static class ComicTools
         EnsureWriteAccess("RestoreComicBackup");
 
         var backupService = new InkTag.Core.Backup.MetadataBackupService();
+        // A snapshot can come from a comic outside the sandbox: don't copy its metadata in
+        ValidatePathAccess(backupService.GetRestoreTarget(path, backupId).ArchivePath);
         bool restored = backupService.RestoreBackup(path, backupId);
 
         var metadata = _editor.ReadMetadata(path);

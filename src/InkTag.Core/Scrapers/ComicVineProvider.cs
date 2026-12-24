@@ -158,11 +158,11 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
                 comic.Imprint = impName.GetString();
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) // Includes request timeouts, which also surface as OperationCanceledException
         {
             AppLogger.LogWarning($"ComicVine volume publisher/imprint lookup failed for volume '{volumeId}': {ex.Message}");
         }
@@ -205,6 +205,7 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
     }
 
     private const int MaxVolumeSearchPages = 3;
+    private const double MaxConflictingConfidence = 0.65;
 
     /// <summary>
     /// Picks the volumes most likely to hold the file's issue. Title match comes first (an exact
@@ -253,14 +254,16 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
         string issueFilter = string.Empty;
         if (!string.IsNullOrWhiteSpace(query?.IssueNumber))
         {
-            string cleanNum = NormalizeIssueNumber(query.IssueNumber);
-            if (!string.IsNullOrEmpty(cleanNum))
+            string cleanNum = SplitWordPrefix(NormalizeIssueNumber(query.IssueNumber)).Number;
+            // ComicVine stores fractions inconsistently ("½", "1/2", "0.5"), so fetch unfiltered and match locally
+            bool isFraction = cleanNum.StartsWith("0.", StringComparison.Ordinal) || query.IssueNumber.Any(c => c is '\u00BC' or '\u00BD' or '\u00BE');
+            if (cleanNum.Any(char.IsDigit) && !isFraction)
             {
                 issueFilter = $",issue_number:{Uri.EscapeDataString(cleanNum)}";
             }
         }
 
-        string cacheKey = $"cv_series_issues_{cleanVolumeId}_p{page}_s{pageSize}_i{query?.IssueNumber ?? ""}";
+        string cacheKey = $"cv_series_issues_{cleanVolumeId}_p{page}_s{pageSize}_f{issueFilter}";
 
         string? json = _cache?.Get(cacheKey, _cacheDuration);
         if (string.IsNullOrEmpty(json))
@@ -531,16 +534,20 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
             }
         }
 
+        bool hasIssueConflict = false;
+
         // Issue number similarity
         if (!string.IsNullOrEmpty(query.IssueNumber) && !string.IsNullOrEmpty(result.IssueNumber))
         {
-            if (NormalizeIssueNumber(query.IssueNumber) == NormalizeIssueNumber(result.IssueNumber))
+            if (IssueNumbersMatch(query.IssueNumber, result.IssueNumber, result.SeriesTitle))
             {
                 textScore += 0.40; // Exact issue match
             }
             else
             {
                 textScore -= 0.35; // Distinct issue mismatch penalty
+                // Only two real numbers can contradict each other ("Unknown" vs "99" is just missing data)
+                hasIssueConflict = query.IssueNumber.Any(char.IsDigit) && result.IssueNumber.Any(char.IsDigit);
             }
         }
 
@@ -587,6 +594,7 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
         }
 
         textScore = Math.Clamp(textScore, 0.0, 1.0);
+        result.ContradictsQuery = hasIssueConflict || hasSevereYearMismatch;
 
         // Visual Cover Similarity (if both local and online hashes are present)
         if (localCoverHash.HasValue && localCoverHash.Value != 0 && result.CoverHash.HasValue && result.CoverHash.Value != 0)
@@ -600,15 +608,22 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
                 return Math.Min(0.40, (textScore * 0.5) + (visualSimilarity * 0.5));
             }
 
+            // Neighbouring issues and variants often share a cover layout. A lookalike cover on the wrong
+            // issue number is worth reviewing, but must never be applied automatically.
+            if (hasIssueConflict)
+            {
+                return Math.Min(MaxConflictingConfidence, (textScore * 0.5) + (visualSimilarity * 0.5));
+            }
+
             // Visual Override Strategy:
             // If visual match is very high (>= 88%) and year is not contradictory, treat cover as confirmation (95%+ confidence)
             if (visualSimilarity >= 0.88)
             {
-                return Math.Max(0.95, (textScore * 0.2) + (visualSimilarity * 0.8));
+                return Math.Max(textScore, Math.Max(0.95, (textScore * 0.2) + (visualSimilarity * 0.8)));
             }
             if (visualSimilarity >= 0.75)
             {
-                return (textScore * 0.6) + (visualSimilarity * 0.4);
+                return Math.Max(textScore, (textScore * 0.6) + (visualSimilarity * 0.4)); // A good cover never lowers confidence
             }
             
             // For visual similarity below 75% (in the noise/ambiguous range), let text/issue/year heavily dominate
@@ -759,13 +774,53 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
     }
 
     public static string CleanString(string input) => Regex.Replace(Regex.Replace(input, @"[^\w\s]", " "), @"\s+", " ").Trim();
-    public static string NormalizeIssueNumber(string input)
+
+    /// <summary>
+    /// Canonical form of an issue number for comparison: "#005" is "5", "½" is "0.5", "-01" is "-1" and
+    /// "Annual 1" is "annual 1". Signs and words are kept because they identify different issues.
+    /// </summary>
+    public static string NormalizeIssueNumber(string? input)
     {
         if (string.IsNullOrWhiteSpace(input)) return string.Empty;
-        string digitsStripped = Regex.Replace(input, @"^[^\d]+", "");
-        if (string.IsNullOrEmpty(digitsStripped)) return string.Empty;
-        string trimmed = digitsStripped.TrimStart('0');
-        return string.IsNullOrEmpty(trimmed) ? "0" : trimmed;
+
+        string s = input.Trim().ToLowerInvariant();
+        s = Regex.Replace(s, @"^(?:(?:#|no\.|issue|number)\s*)+", "");
+        if (s == "1/2") s = "\u00BD";
+        s = s.Replace("\u00BD", ".5").Replace("\u00BC", ".25").Replace("\u00BE", ".75").Replace('\u2212', '-');
+
+        var match = Regex.Match(s, @"^(?<prefix>[^\d.\-]*)(?<sign>-?)(?<whole>\d*)(?<rest>.*)$", RegexOptions.Singleline);
+        string whole = match.Groups["whole"].Value;
+        string rest = Regex.Replace(match.Groups["rest"].Value, @"^\.0+$", "").TrimEnd();
+        if (whole.Length == 0 && !Regex.IsMatch(rest, @"^\.\d")) return s;
+
+        whole = whole.TrimStart('0');
+        if (whole.Length == 0) whole = "0";
+
+        // After a word the hyphen is a separator ("annual-1"), not a minus sign
+        string prefix = Regex.Replace(match.Groups["prefix"].Value, @"\s+", " ").Trim();
+        return prefix.Length > 0 ? $"{prefix} {whole}{rest}" : $"{match.Groups["sign"].Value}{whole}{rest}";
+    }
+
+    /// <summary>
+    /// Whether a comic's issue number identifies the candidate issue. "Annual 1" also matches issue 1 of a
+    /// volume whose title says "Annual", which is how ComicVine catalogues them.
+    /// </summary>
+    public static bool IssueNumbersMatch(string? wanted, string? candidateNumber, string? candidateSeries)
+    {
+        string a = NormalizeIssueNumber(wanted);
+        string b = NormalizeIssueNumber(candidateNumber);
+        if (a.Length == 0 || b.Length == 0) return false;
+        if (a == b) return true;
+
+        var (word, number) = SplitWordPrefix(a);
+        return word.Length > 0 && number == b &&
+            $" {CleanString(candidateSeries ?? string.Empty)} ".Contains($" {word} ", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static (string Word, string Number) SplitWordPrefix(string normalized)
+    {
+        var match = Regex.Match(normalized, @"^(?<word>[^\d]+?) (?<number>\d.*)$");
+        return match.Success ? (match.Groups["word"].Value, match.Groups["number"].Value) : (string.Empty, normalized);
     }
 
     private static bool IsValidSuccessPayload(string json)

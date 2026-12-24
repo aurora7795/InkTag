@@ -321,6 +321,50 @@ internal static class ComicArchiveHandler
         return null;
     }
 
+    /// <summary>
+    /// Loads metadata for an edit, folding in legacy ComicBookInfo tags that repacking would otherwise discard.
+    /// Also returns the XML to snapshot so a restore brings those tags back (null when the comic was untagged).
+    /// </summary>
+    public static (ComicInfo Info, string? SnapshotXml) LoadForEdit(string filePath, string? rawXml, CancellationToken cancellationToken = default)
+    {
+        if (rawXml == null)
+        {
+            var legacy = ReadMetadata(filePath, cancellationToken);
+            return (legacy, legacy.HasLegacyMetadata ? ToXml(legacy) : null);
+        }
+
+        var info = ComicInfoXmlSanitizer.DeserializeComicInfo(rawXml);
+        string? comment = ReadZipComment(filePath);
+        bool merged = comment != null && ComicBookInfoParser.TryMergeFromLegacyJson(info, comment);
+        return (info, merged ? ToXml(info) : rawXml);
+    }
+
+    /// <summary>
+    /// Returns the XML that represents a comic's current metadata, including legacy tags, or null if untagged.
+    /// </summary>
+    public static string? GetSnapshotXml(string filePath) => LoadForEdit(filePath, GetRawMetadataXml(filePath)).SnapshotXml;
+
+    private static string ToXml(ComicInfo info)
+    {
+        using var ms = new MemoryStream();
+        ComicInfoXmlSanitizer.SerializeComicInfo(info, ms);
+        return Encoding.UTF8.GetString(ms.ToArray()).TrimStart('\uFEFF');
+    }
+
+    private static string? ReadZipComment(string filePath)
+    {
+        try
+        {
+            using var stream = OpenReadOptimized(filePath);
+            using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+            return string.IsNullOrWhiteSpace(zip.Comment) ? null : zip.Comment;
+        }
+        catch (Exception)
+        {
+            return null; // Not a ZIP (e.g. RAR), so there is no comment to read
+        }
+    }
+
     public static List<string> GetImageEntries(string filePath)
     {
         if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return new List<string>();
@@ -550,8 +594,6 @@ internal static class ComicArchiveHandler
         Directory.CreateDirectory(tempDir);
 
         string? tempCbzPath = null;
-        string? backupOriginalPath = null;
-        string? backupTargetPath = null;
         string originalExtension = Path.GetExtension(filePath) ?? "";
         string targetPath = originalExtension.Equals(".cbr", StringComparison.OrdinalIgnoreCase)
             ? Path.ChangeExtension(filePath, ".cbz")
@@ -616,21 +658,11 @@ internal static class ComicArchiveHandler
                 .FirstOrDefault(f => Path.GetFileName(f).Equals("ComicInfo.xml", StringComparison.OrdinalIgnoreCase));
 
             string xmlPath = Path.Combine(tempDir, "ComicInfo.xml");
-            ComicInfo comicInfo;
             string? originalXmlContent = null;
 
-            if (existingXmlFile != null && File.Exists(existingXmlFile))
+            if (existingXmlFile != null)
             {
-                try
-                {
-                    originalXmlContent = File.ReadAllText(existingXmlFile);
-                    comicInfo = ComicInfoXmlSanitizer.DeserializeComicInfo(originalXmlContent);
-                }
-                catch (Exception ex)
-                {
-                    AppLogger.LogWarning($"Failed to parse ComicInfo.xml during page removal: {ex.Message}. Initializing fresh metadata.");
-                    comicInfo = new ComicInfo();
-                }
+                originalXmlContent = File.ReadAllText(existingXmlFile);
 
                 // If existing XML was in a subfolder, remove it so clean root ComicInfo.xml is written
                 if (!existingXmlFile.Equals(xmlPath, StringComparison.Ordinal))
@@ -645,10 +677,9 @@ internal static class ComicArchiveHandler
                     }
                 }
             }
-            else
-            {
-                comicInfo = new ComicInfo();
-            }
+
+            // Repacking drops the zip comment, so legacy tags stored there are folded in here
+            var (comicInfo, snapshotXml) = LoadForEdit(filePath, originalXmlContent);
 
             // Update PageCount
             if (comicInfo.PageCount.HasValue)
@@ -692,7 +723,7 @@ internal static class ComicArchiveHandler
             }
 
             // 4. Create new CBZ archive
-            tempCbzPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".cbz.tmp");
+            tempCbzPath = ArchiveSwapService.CreateStagingPath(targetPath);
             using (var zipStream = File.OpenWrite(tempCbzPath))
             using (var writer = new SharpCompress.Writers.Zip.ZipWriter(zipStream, new SharpCompress.Writers.Zip.ZipWriterOptions(SharpCompress.Common.CompressionType.Deflate)))
             {
@@ -720,7 +751,7 @@ internal static class ComicArchiveHandler
                 var backupService = new MetadataBackupService();
                 backupService.CreateBackup(
                     filePath,
-                    originalXmlContent,
+                    snapshotXml,
                     "RemoveArchivePages",
                     changeReason: $"Removed {result.RemovedCount} page(s): {string.Join(", ", result.RemovedEntries)}");
             }
@@ -729,51 +760,10 @@ internal static class ComicArchiveHandler
                 AppLogger.LogWarning($"Pre-mutation metadata backup failed for '{filePath}' during RemoveArchivePages: {ex.Message}");
             }
 
-            // 6. Atomic swap with unique non-clobbering backup filenames
-            string guidSuffix = Guid.NewGuid().ToString("N");
-            backupOriginalPath = filePath + ".orig.bak." + guidSuffix;
-            backupTargetPath = targetPath.Equals(filePath, StringComparison.OrdinalIgnoreCase)
-                ? null
-                : targetPath + ".target.bak." + guidSuffix;
-
-            if (backupTargetPath != null && File.Exists(targetPath))
-            {
-                File.Move(targetPath, backupTargetPath);
-            }
-
-            File.Move(filePath, backupOriginalPath);
-
-            try
-            {
-                File.Move(tempCbzPath, targetPath);
-                tempCbzPath = null;
-            }
-            catch (Exception)
-            {
-                // Rollback swap
-                if (File.Exists(targetPath)) File.Delete(targetPath);
-                if (backupTargetPath != null && File.Exists(backupTargetPath))
-                {
-                    File.Move(backupTargetPath, targetPath);
-                    backupTargetPath = null;
-                }
-                if (File.Exists(backupOriginalPath))
-                {
-                    File.Move(backupOriginalPath, filePath);
-                    backupOriginalPath = null;
-                }
-                throw;
-            }
-
-            // Clean up temporary swap backups on success
-            if (backupTargetPath != null && File.Exists(backupTargetPath))
-            {
-                try { File.Delete(backupTargetPath); } catch { }
-            }
-            if (File.Exists(backupOriginalPath))
-            {
-                try { File.Delete(backupOriginalPath); } catch { }
-            }
+            // 6. Swap into place
+            ArchiveSwapService.SwapIntoPlace(tempCbzPath, filePath, targetPath);
+            tempCbzPath = null;
+            MetadataBackupService.TryRecordPathMove(filePath, targetPath);
 
             result.Success = true;
             result.FilePath = targetPath;
@@ -784,25 +774,6 @@ internal static class ComicArchiveHandler
             AppLogger.LogError($"Failed to remove pages from '{filePath}': {ex.Message}", ex);
             result.Success = false;
             result.ErrorMessage = ex.Message;
-
-            if (backupOriginalPath != null && File.Exists(backupOriginalPath))
-            {
-                try
-                {
-                    if (File.Exists(filePath)) File.Delete(filePath);
-                    File.Move(backupOriginalPath, filePath);
-                }
-                catch { }
-            }
-            if (backupTargetPath != null && File.Exists(backupTargetPath))
-            {
-                try
-                {
-                    if (File.Exists(targetPath)) File.Delete(targetPath);
-                    File.Move(backupTargetPath, targetPath);
-                }
-                catch { }
-            }
 
             return result;
         }

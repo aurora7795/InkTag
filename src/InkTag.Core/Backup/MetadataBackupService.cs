@@ -45,6 +45,9 @@ public record BatchRollbackReport(
     string? RedoBatchJobId = null
 );
 
+/// <summary>Records that a comic archive changed path (rename or CBR to CBZ conversion).</summary>
+public record ArchivePathMove(string From, string To, string Timestamp);
+
 public record BatchRollbackItemPlan(
     string ArchivePath,
     string StagedCbzPath,
@@ -75,6 +78,18 @@ public class MetadataBackupService
 
     public const int DefaultJournalCompactionThreshold = 50;
 
+    /// <summary>Operation type of the snapshot taken just before a restore, so the restore can be undone by ID.</summary>
+    public const string RestoreUndoOperation = "RestoreUndo";
+
+    /// <summary>
+    /// Number of newest snapshots always kept. Batches are never split: older snapshots stay while any
+    /// snapshot of the same batch is within this window.
+    /// </summary>
+    public const int MaxRetainedBackups = 1000;
+
+    public static string NewBatchJobId() =>
+        "batch_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N")[..6];
+
     private int _journalCompactionThreshold = DefaultJournalCompactionThreshold;
 
     /// <summary>
@@ -92,6 +107,8 @@ public class MetadataBackupService
 
     public string BackupDirectory { get; }
     public string ManifestPath => Path.Combine(BackupDirectory, "backups_manifest.json");
+    /// <summary>Append-only log of archive renames, folded into the manifest on compaction.</summary>
+    public string PathMovesPath => Path.Combine(BackupDirectory, "path_moves.jsonl");
     public string JournalPath => Path.Combine(BackupDirectory, "backups_journal.jsonl");
 
     public MetadataBackupService(string? customBackupDir = null)
@@ -197,6 +214,34 @@ public class MetadataBackupService
     }
 
     /// <summary>
+    /// Best-effort <see cref="RecordPathMove"/> on the default backup store. No-op when the path is unchanged.
+    /// </summary>
+    internal static void TryRecordPathMove(string fromPath, string toPath)
+    {
+        if (string.Equals(fromPath, toPath, StringComparison.Ordinal)) return;
+        try
+        {
+            new MetadataBackupService().RecordPathMove(fromPath, toPath);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning($"[MetadataBackupService] Could not record move '{fromPath}' -> '{toPath}': {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Records that an archive moved, so its existing snapshots can still be found and rolled back.
+    /// </summary>
+    public void RecordPathMove(string fromPath, string toPath)
+    {
+        var move = new ArchivePathMove(Path.GetFullPath(fromPath), Path.GetFullPath(toPath), DateTime.UtcNow.ToString("o"));
+        lock (Lock)
+        {
+            File.AppendAllText(PathMovesPath, JsonSerializer.Serialize(move) + Environment.NewLine, Utf8NoBom);
+        }
+    }
+
+    /// <summary>
     /// Forces a compaction of the append journal into backups_manifest.json.
     /// </summary>
     public void Flush()
@@ -264,6 +309,41 @@ public class MetadataBackupService
     }
 
     /// <summary>
+    /// Resolves which snapshot a restore would use, without changing anything. With no ID this is the newest
+    /// snapshot for the archive, ignoring those taken as undo points by earlier restores.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No snapshot matches, or it belongs to a different comic.</exception>
+    public MetadataBackupEntry GetRestoreTarget(string archivePath, string? backupId = null)
+    {
+        string fullPath = Path.GetFullPath(archivePath);
+        bool IsThisArchive(MetadataBackupEntry m) => string.Equals(m.ArchivePath, fullPath, StringComparison.OrdinalIgnoreCase);
+
+        MetadataBackupEntry? entry;
+        lock (Lock)
+        {
+            var manifest = LoadManifestInternal();
+            entry = !string.IsNullOrEmpty(backupId)
+                ? manifest.FirstOrDefault(m => string.Equals(m.Id, backupId, StringComparison.OrdinalIgnoreCase))
+                : manifest.FirstOrDefault(m => IsThisArchive(m) && m.OperationType != RestoreUndoOperation);
+        }
+
+        if (entry == null)
+        {
+            throw new InvalidOperationException($"No backup snapshot found for '{archivePath}'{(backupId != null ? $" with ID '{backupId}'" : "")}.");
+        }
+
+        // A comic moved outside InkTag keeps its file name while its recorded path no longer exists
+        bool movedExternally = !File.Exists(entry.ArchivePath) &&
+            string.Equals(entry.OriginalFileName, Path.GetFileName(fullPath), StringComparison.OrdinalIgnoreCase);
+        if (!IsThisArchive(entry) && !movedExternally)
+        {
+            throw new InvalidOperationException($"Backup '{entry.Id}' belongs to '{entry.ArchivePath}', not '{archivePath}'.");
+        }
+
+        return entry;
+    }
+
+    /// <summary>
     /// Restores a comic archive's ComicInfo.xml from a backup snapshot.
     /// If backupId is null, the most recent backup for the given archive path is restored.
     /// </summary>
@@ -274,26 +354,7 @@ public class MetadataBackupService
             throw new FileNotFoundException($"Archive not found: '{archivePath}'");
         }
 
-        string fullPath = Path.GetFullPath(archivePath);
-        MetadataBackupEntry? targetEntry;
-
-        lock (Lock)
-        {
-            var manifest = LoadManifestInternal();
-            if (!string.IsNullOrEmpty(backupId))
-            {
-                targetEntry = manifest.FirstOrDefault(m => string.Equals(m.Id, backupId, StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                targetEntry = manifest.FirstOrDefault(m => string.Equals(m.ArchivePath, fullPath, StringComparison.OrdinalIgnoreCase));
-            }
-        }
-
-        if (targetEntry == null)
-        {
-            throw new InvalidOperationException($"No backup snapshot found for '{archivePath}'{(backupId != null ? $" with ID '{backupId}'" : "")}.");
-        }
+        MetadataBackupEntry targetEntry = GetRestoreTarget(archivePath, backupId);
 
         string backupXmlPath = ResolveSafeBackupPath(targetEntry.BackupXmlFileName);
         if (!File.Exists(backupXmlPath))
@@ -302,6 +363,8 @@ public class MetadataBackupService
         }
 
         string restoredXml = File.ReadAllText(backupXmlPath, Encoding.UTF8);
+        CreateBackup(archivePath, ComicArchiveHandler.GetSnapshotXml(archivePath), RestoreUndoOperation,
+            changeReason: $"State before restoring backup '{targetEntry.Id}'");
         var editor = new MetadataEditor();
         editor.UpdateMetadataXml(archivePath, restoredXml, createBackup: false);
         AppLogger.LogInfo($"[MetadataBackupService] Successfully restored backup '{targetEntry.Id}' onto '{archivePath}'.");
@@ -438,7 +501,7 @@ public class MetadataBackupService
                 string? currentXml = null;
                 try
                 {
-                    currentXml = ComicArchiveHandler.GetRawMetadataXml(entry.ArchivePath);
+                    currentXml = ComicArchiveHandler.GetSnapshotXml(entry.ArchivePath);
                 }
                 catch (Exception ex)
                 {
@@ -474,7 +537,7 @@ public class MetadataBackupService
             {
                 foreach (var item in targetsToRestore)
                 {
-                    string stagedCbzPath = Path.Combine(stagingDir, $"{item.Entry.Id}.cbz.staged");
+                    string stagedCbzPath = ArchiveSwapService.CreateStagingPath(item.Entry.ArchivePath);
                     try
                     {
                         ArchiveSwapService.StageMetadataXml(item.Entry.ArchivePath, item.RestoredXml, stagedCbzPath);
@@ -500,6 +563,7 @@ public class MetadataBackupService
 
                 if (failures.Count > 0)
                 {
+                    DeleteStagedFiles(planItems);
                     try { Directory.Delete(stagingDir, true); } catch { }
 
                     AppLogger.LogWarning($"[MetadataBackupService] Atomic batch rollback aborted for '{batchJobId}': staging failed. Zero target files modified.");
@@ -541,6 +605,7 @@ public class MetadataBackupService
                 {
                     AppLogger.LogError($"[MetadataBackupService] Swap failed during batch rollback for '{batchJobId}': {swapEx.Message}. Executing immediate rollback of swapped files...", swapEx);
 
+                    bool allReverted = true;
                     foreach (var plan in planItems)
                     {
                         if (File.Exists(plan.BackupOriginalPath))
@@ -552,15 +617,22 @@ public class MetadataBackupService
                             }
                             catch (Exception revertEx)
                             {
+                                allReverted = false;
                                 AppLogger.LogError($"Failed to revert '{plan.ArchivePath}' from '{plan.BackupOriginalPath}': {revertEx.Message}", revertEx);
                             }
                         }
                     }
 
+                    DeleteStagedFiles(planItems);
                     try { Directory.Delete(stagingDir, true); } catch { }
-                    try { File.Delete(journalPath); } catch { }
+                    if (allReverted)
+                    {
+                        try { File.Delete(journalPath); } catch { }
+                    }
 
-                    failures.Add((batchJobId, $"Swap failed and was cleanly reverted: {swapEx.Message}"));
+                    failures.Add((batchJobId, allReverted
+                        ? $"Swap failed and was cleanly reverted: {swapEx.Message}"
+                        : $"Swap failed and some files could not be reverted yet; recovery will retry automatically: {swapEx.Message}"));
                     return new BatchRollbackReport(
                         BatchJobId: batchJobId,
                         Total: targetEntries.Count,
@@ -626,6 +698,14 @@ public class MetadataBackupService
         }
     }
 
+    private static void DeleteStagedFiles(IEnumerable<BatchRollbackItemPlan> items)
+    {
+        foreach (var item in items)
+        {
+            try { File.Delete(item.StagedCbzPath); } catch { }
+        }
+    }
+
     /// <summary>
     /// Scans the backup directory for any pending recovery journals left from an interrupted batch rollback,
     /// and safely reconciles all files back to their consistent pre-rollback state.
@@ -660,9 +740,15 @@ public class MetadataBackupService
 
                     AppLogger.LogWarning($"[MetadataBackupService] Recovering interrupted batch rollback '{journal.BatchJobId}' from journal '{Path.GetFileName(journalFile)}'...");
 
+                    bool allRecovered = true;
                     foreach (var item in journal.Items)
                     {
-                        if (File.Exists(item.BackupOriginalPath))
+                        if (!File.Exists(item.BackupOriginalPath))
+                        {
+                            // Neither copy visible: most likely the drive is not mounted
+                            if (!File.Exists(item.ArchivePath)) allRecovered = false;
+                        }
+                        else
                         {
                             try
                             {
@@ -675,6 +761,7 @@ public class MetadataBackupService
                             }
                             catch (Exception ex)
                             {
+                                allRecovered = false;
                                 AppLogger.LogError($"[MetadataBackupService] Recovery failed for '{item.ArchivePath}': {ex.Message}", ex);
                             }
                         }
@@ -683,6 +770,12 @@ public class MetadataBackupService
                         {
                             try { File.Delete(item.StagedCbzPath); } catch { }
                         }
+                    }
+
+                    if (!allRecovered)
+                    {
+                        AppLogger.LogWarning($"[MetadataBackupService] Some files in '{Path.GetFileName(journalFile)}' are unavailable. Keeping the journal to retry later.");
+                        continue;
                     }
 
                     string stagingDir = Path.Combine(BackupDirectory, "staging_" + journal.JournalId);
@@ -738,7 +831,7 @@ public class MetadataBackupService
 
     private List<MetadataBackupEntry> LoadManifestInternal()
     {
-        if (File.Exists(JournalPath))
+        if (File.Exists(JournalPath) || File.Exists(PathMovesPath))
         {
             return CompactJournalInternal();
         }
@@ -799,7 +892,9 @@ public class MetadataBackupService
         var manifest = LoadManifestFileOnly();
         var journalEntries = LoadJournalEntriesOnly();
 
-        if (journalEntries.Count == 0)
+        var moves = LoadPathMoves();
+
+        if (journalEntries.Count == 0 && moves.Count == 0)
         {
             if (File.Exists(JournalPath))
             {
@@ -830,11 +925,19 @@ public class MetadataBackupService
             }
         }
 
-        // Keep manifest at max 1000 items
-        if (merged.Count > 1000)
+        ApplyPathMoves(merged, moves);
+
+        // Keep the newest entries, plus the rest of any batch they belong to
+        if (merged.Count > MaxRetainedBackups)
         {
-            var excess = merged.Skip(1000).ToList();
-            merged = merged.Take(1000).ToList();
+            var keptBatches = merged.Take(MaxRetainedBackups)
+                .Where(m => !string.IsNullOrEmpty(m.BatchJobId))
+                .Select(m => m.BatchJobId!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var tail = merged.Skip(MaxRetainedBackups)
+                .ToLookup(m => !string.IsNullOrEmpty(m.BatchJobId) && keptBatches.Contains(m.BatchJobId));
+            var excess = tail[false].ToList();
+            merged = merged.Take(MaxRetainedBackups).Concat(tail[true]).ToList();
 
             foreach (var old in excess)
             {
@@ -859,8 +962,61 @@ public class MetadataBackupService
             }
         }
 
+        // Moves are safe to re-apply, so only drop them once the journal they also apply to is gone
+        if (saved && !File.Exists(JournalPath))
+        {
+            try { File.Delete(PathMovesPath); } catch { /* Re-applied on next load */ }
+        }
+
         ResetUncompactedCount();
         return merged;
+    }
+
+    private List<ArchivePathMove> LoadPathMoves()
+    {
+        var moves = new List<ArchivePathMove>();
+        if (!File.Exists(PathMovesPath)) return moves;
+
+        foreach (string line in File.ReadLines(PathMovesPath, Encoding.UTF8))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            try
+            {
+                if (JsonSerializer.Deserialize<ArchivePathMove>(line) is { } move) moves.Add(move);
+            }
+            catch (JsonException ex)
+            {
+                AppLogger.LogWarning($"[MetadataBackupService] Failed to parse path move: {ex.Message}");
+            }
+        }
+        return moves;
+    }
+
+    /// <summary>
+    /// Follows recorded moves for snapshots taken before each move. A snapshot taken later at the old path
+    /// belongs to a different file and is left alone.
+    /// </summary>
+    private static void ApplyPathMoves(List<MetadataBackupEntry> entries, List<ArchivePathMove> moves)
+    {
+        if (moves.Count == 0) return;
+
+        var byPath = entries.Select((entry, index) => (entry, index))
+            .GroupBy(x => x.entry.ArchivePath, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.index).ToList(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var move in moves)
+        {
+            if (!byPath.Remove(move.From, out var indexes)) continue;
+
+            var moved = indexes.Where(i => string.CompareOrdinal(entries[i].Timestamp, move.Timestamp) <= 0).ToList();
+            var stayed = indexes.Except(moved).ToList();
+            if (stayed.Count > 0) byPath[move.From] = stayed;
+            if (moved.Count == 0) continue;
+
+            foreach (int i in moved) entries[i] = entries[i] with { ArchivePath = move.To };
+            if (byPath.TryGetValue(move.To, out var existing)) existing.AddRange(moved);
+            else byPath[move.To] = moved;
+        }
     }
 
     private bool SaveManifestInternal(List<MetadataBackupEntry> manifest)

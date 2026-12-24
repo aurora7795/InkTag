@@ -17,6 +17,20 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Data Safety]: Close Prompt, Network Share Saves, Cover Images
+* **Branch / Commit:** `fix/review-data-safety`
+* **Date Added:** 2026-12-24
+* **Target Subsystems:** `InkTag.Gui` (`MainWindow`), `InkTag.Core` (`ArchiveSwapService`), `InkTag.Mcp`
+* **Environment / OS:** Any, with a network share, and an MCP client. Use copies of comics.
+* **Goal:** Verify the behaviour automated tests can't reach.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Declined CBR prompt):** Edit a `.cbr`, close the window, choose Save, then decline the conversion. Expected: the window stays open, the row is still `MODIFIED`, and the status bar counts the unsaved comics.
+- [ ] **Step 2 (Invalid row):** Set one row's Year to `99` and edit another row validly. Close and choose Save. Expected: the valid row saves and the window stays open.
+- [ ] **Step 3 (Clean close):** Edit a row, close and choose Save. Expected: it saves and the window closes.
+- [ ] **Step 4 (Network share):** Edit and save a comic on an SMB share, and on a GVFS FTP mount if available. Expected: it saves, with no `.bak` or `.inktag-tmp` files left behind.
+- [ ] **Step 5 (Vision):** From an MCP client, call `extract_cover_image` with `returnBase64: true`. Expected: the model can describe the cover.
+
 ### [Scraper]: Publisher & Imprint from ComicVine Volume (provenance-gated)
 * **Branch / Commit:** `feat/scrape-publisher-imprint`
 * **Date Added:** 2026-12-22

@@ -11,7 +11,7 @@ The solution is organized into standard `src/` and `tests/` layers:
    * Provides domain models (`ComicInfo`), schema validation (`ComicInfo.xsd`), dynamic JSON patching, in-memory streaming, and atomic archive repackaging (`MetadataEditor` façade delegating to `ComicArchiveHandler`, `ArchiveSwapService`, and `ComicInfoXmlSanitizer`).
    * Provides domain error classifications under `InkTag.Core.Exceptions` (`InkTagException`, `ComicArchiveException`, `ComicArchiveCorruptException`, `MetadataXmlSanitizationException`, `UnsafeArchiveEntryException`).
    * Provides supplementary domain services:
-     * **`MetadataBackupService`**: Automated pre-write snapshots, multi-file batch rollbacks (`BatchJobId`; best-effort per file — see [#21](https://github.com/aurora7795/InkTag/issues/21)), forensic provenance audit trails, and automatic retention management in isolated AppData (`~/.local/share/InkTag/backups/`).
+     * **`MetadataBackupService`**: Automated pre-write snapshots, multi-file batch rollbacks (`BatchJobId`; all-or-nothing with a recovery journal), forensic provenance audit trails, and automatic retention management in isolated AppData (`~/.local/share/InkTag/backups/`).
      * **`ComicFilenameParser`**: Smart filename and 2-level ancestor directory metadata inference.
      * **`PerceptualHashService`**: 64-bit difference perceptual image hashing (`dHash`) and visual cover matching.
      * **`MetadataScraperService` & `ComicVineProvider`**: ComicVine REST scraping with smart volume lifespan year scoring, caching, and rate limiting. Both are `IDisposable` and flush the debounced response cache on dispose; all outbound traffic uses the pooled `InkTag.Core.Net.SharedHttpClient` singleton.
@@ -91,13 +91,15 @@ Prior to executing any modifying disk operation:
 Modifying compressed archives uses atomic repackaging:
 1. **Extraction**: Unpacks archive entries to a unique temporary working directory.
 2. **XML Manipulation**: `ComicInfo.xml` is modified, validated against `ComicInfo.xsd`, and written to the working folder.
-3. **Compression**: Repacks files into a temporary `.tmp` archive.
+3. **Compression**: Repacks files into a hidden `.{guid}.inktag-tmp` archive in the comic's own directory, so the swap never crosses volumes.
 4. **Integrity Validation**: Verifies the newly created archive is readable and uncorrupted.
-5. **Atomic Swap & Rollback**:
-   * Renames the original archive to `.bak`.
-   * Swaps `.tmp` into the destination filename slot.
-   * If any exception occurs, the system automatically restores `.bak`.
-   * On verified success, `.bak` is cleanly removed.
+5. **Swap** (`ArchiveSwapService.SwapIntoPlace`):
+   * Flushes the new archive to disk, then renames it over the original.
+   * For CBR to CBZ, the original is deleted only once the new archive is in place.
+   * On mounts that can't rename over an existing file, the original is moved to a unique `.bak` first and restored if the swap fails.
+6. **Path tracking**: If the path changed, the move is recorded so existing snapshots still apply.
+
+Elements `ComicInfo` doesn't model are kept in `ComicInfo.UnknownElements` and written back. Legacy ComicBookInfo tags in a zip comment are merged into `ComicInfo.xml`, because repacking drops the comment.
 
 ---
 

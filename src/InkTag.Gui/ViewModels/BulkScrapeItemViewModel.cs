@@ -285,9 +285,7 @@ public class BulkScrapeItemViewModel : ObservableObject
             }
             sb.AppendLine($"{seriesIcon} Series: '{MatchedCandidate.SeriesTitle}' (file: '{querySeries}')");
 
-            bool issueMatched = !string.IsNullOrEmpty(Item.ParsedQuery.IssueNumber) &&
-                                !string.IsNullOrEmpty(MatchedCandidate.IssueNumber) &&
-                                ComicVineProvider.NormalizeIssueNumber(Item.ParsedQuery.IssueNumber) == ComicVineProvider.NormalizeIssueNumber(MatchedCandidate.IssueNumber);
+            bool issueMatched = ComicVineProvider.IssueNumbersMatch(Item.ParsedQuery.IssueNumber, MatchedCandidate.IssueNumber, MatchedCandidate.SeriesTitle);
             string issueIcon = issueMatched ? "✓" : "○";
             sb.AppendLine($"{issueIcon} Issue: #{MatchedCandidate.IssueNumber} (file: '{Item.ParsedQuery.IssueNumber}')");
 
