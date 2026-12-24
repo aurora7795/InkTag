@@ -536,6 +536,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // Save report list
     public List<(string Path, Exception Exception)> SaveFailures { get; } = new();
 
+    /// <summary>
+    /// True only when nothing is left to lose. SaveAll can return with edits still unsaved: the CBR prompt was
+    /// declined, the save was cancelled, or some rows failed validation.
+    /// </summary>
+    public bool CanCloseAfterSave => !HasDirtyItems && !SaveFailures.Any();
+
     // Event raised when save completes with errors, to open error window
     public event Action? SaveFinishedWithErrors;
 
@@ -1442,6 +1448,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task SaveAllAsync()
     {
+        SaveFailures.Clear();
         var dirtyItems = Comics.Where(c => c.IsDirty && !c.HasReadError && !c.HasErrors).ToList();
         if (!dirtyItems.Any())
         {
@@ -1481,7 +1488,6 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
         IsSaving = true;
         ProgressValue = 0;
-        SaveFailures.Clear();
 
         _saveCts?.Cancel();
         _saveCts?.Dispose();

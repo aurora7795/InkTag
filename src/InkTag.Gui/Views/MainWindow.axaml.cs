@@ -784,13 +784,15 @@ public partial class MainWindow : Window
             if (dialog.Result == PromptWindow.PromptResult.Save)
             {
                 await vm.SaveAllCommand.ExecuteAsync(null);
-                if (!vm.SaveFailures.Any())
+                // SaveAll marks rows clean via dispatcher posts: let those run before checking
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+                if (vm.CanCloseAfterSave)
                 {
-                    foreach (var item in vm.Comics)
-                    {
-                        item.IsDirty = false;
-                    }
                     Close();
+                }
+                else
+                {
+                    vm.ProgressText = $"Still open: {vm.Comics.Count(c => c.IsDirty)} comic(s) have unsaved changes.";
                 }
             }
             else if (dialog.Result == PromptWindow.PromptResult.Discard)

@@ -303,6 +303,14 @@ public static class CliApp
                     else
                     {
                         outWriter.WriteLine($"Bulk edit complete: {result.Report?.Successes.Count ?? 0} succeeded, {result.Report?.Failures.Count ?? 0} failed.");
+                        foreach (var failure in result.Report?.FailureDetails ?? [])
+                        {
+                            errWriter.WriteLine($"  - {failure.Path}: {failure.Error}");
+                        }
+                        if (result.Report?.Successes.Count > 0)
+                        {
+                            outWriter.WriteLine($"Undo with: batch rollback {result.Report.BatchJobId}");
+                        }
                     }
                     if ((result.Report?.Failures.Count ?? 0) > 0) return 1;
                 }
@@ -1013,14 +1021,7 @@ public static class CliApp
                     throw new FileNotFoundException($"Archive not found: '{archivePath}'");
                 }
 
-                MetadataBackupEntry? target = !string.IsNullOrEmpty(snapshotId)
-                    ? backupService.GetBackupEntry(snapshotId)
-                    : backupService.ListBackups(archivePath, 1).FirstOrDefault();
-
-                if (target == null)
-                {
-                    throw new InvalidOperationException($"No backup snapshot found for '{archivePath}'{(snapshotId != null ? $" with ID '{snapshotId}'" : "")}.");
-                }
+                MetadataBackupEntry target = backupService.GetRestoreTarget(archivePath, snapshotId);
 
                 if (isJson)
                 {

@@ -42,4 +42,31 @@ public class GuiViewModelBugFixTests
         Assert.Equal("ERROR", vm.StatusBadgeText);
         Assert.False(vm.IsDirty);
     }
+
+    [Fact]
+    public async Task SaveAll_WhenCbrPromptIsDeclined_DoesNotAllowClosing()
+    {
+        using var vm = new MainWindowViewModel();
+        vm.Comics.Add(new ComicItemViewModel("/tmp/declined.cbr", new ComicInfo { Series = "Batman" }) { IsDirty = true });
+        vm.ConfirmCbrConversionRequested = _ => Task.FromResult((false, false));
+
+        await vm.SaveAllCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasDirtyItems);
+        Assert.Empty(vm.SaveFailures);
+        Assert.False(vm.CanCloseAfterSave);
+    }
+
+    [Fact]
+    public async Task SaveAll_WithOnlyInvalidRows_DoesNotAllowClosing()
+    {
+        using var vm = new MainWindowViewModel();
+        var comic = new ComicItemViewModel("/tmp/invalid.cbz", new ComicInfo { Series = "Batman", Year = 99 }) { IsDirty = true };
+        vm.Comics.Add(comic);
+        Assert.True(comic.HasErrors);
+
+        await vm.SaveAllCommand.ExecuteAsync(null);
+
+        Assert.False(vm.CanCloseAfterSave);
+    }
 }
