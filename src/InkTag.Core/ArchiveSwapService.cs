@@ -8,6 +8,7 @@ using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Writers;
 using SharpCompress.Writers.Zip;
+using InkTag.Core.Backup;
 using InkTag.Core.Exceptions;
 using InkTag.Core.IO;
 using InkTag.Core.Logging;
@@ -20,6 +21,64 @@ namespace InkTag.Core;
 /// </summary>
 internal static class ArchiveSwapService
 {
+    /// <summary>
+    /// Returns a hidden, uniquely named path in the same directory as <paramref name="targetPath"/>.
+    /// Staging on the target's own volume keeps the final swap a rename instead of a cross-device copy.
+    /// </summary>
+    internal static string CreateStagingPath(string targetPath) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(targetPath))!, $".{Guid.NewGuid():N}.inktag-tmp");
+
+    /// <summary>
+    /// Replaces <paramref name="sourcePath"/> with the staged archive at <paramref name="targetPath"/>.
+    /// The original is only removed once the new archive is in place, and is untouched if this throws.
+    /// </summary>
+    internal static void SwapIntoPlace(string stagedPath, string sourcePath, string targetPath)
+    {
+        // Get the archive onto disk before the rename makes it the only copy
+        using (var staged = new FileStream(stagedPath, FileMode.Open, FileAccess.ReadWrite))
+        {
+            staged.Flush(flushToDisk: true);
+        }
+
+        if (!sourcePath.Equals(targetPath, StringComparison.OrdinalIgnoreCase))
+        {
+            // CBR -> CBZ: both files exist until the new one is complete
+            File.Move(stagedPath, targetPath);
+            try
+            {
+                File.Delete(sourcePath);
+            }
+            catch
+            {
+                File.Delete(targetPath);
+                throw;
+            }
+            return;
+        }
+
+        try
+        {
+            File.Move(stagedPath, targetPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(stagedPath) && File.Exists(targetPath))
+        {
+            // Some network mounts (e.g. GVFS FTP) cannot rename over an existing file: move it aside first
+            AppLogger.LogDebug($"Overwriting rename failed for '{targetPath}' ({ex.Message}). Retrying via .bak file.");
+            string backupPath = $"{targetPath}.{Guid.NewGuid():N}.bak";
+            File.Move(targetPath, backupPath);
+            try
+            {
+                File.Move(stagedPath, targetPath);
+            }
+            catch
+            {
+                File.Move(backupPath, targetPath, overwrite: true);
+                throw;
+            }
+            try { File.Delete(backupPath); } catch (Exception cleanupEx) { AppLogger.LogDebug($"Backup cleanup notice: {cleanupEx.Message}"); }
+        }
+    }
+
     /// <summary>
     /// Safely performs an in-place metadata edit on a comic archive (.cbz / .cbr).
     /// Converts CBR archives to CBZ format on save.
@@ -48,8 +107,6 @@ internal static class ArchiveSwapService
         Directory.CreateDirectory(tempDir);
 
         string? tempCbzPath = null;
-        string? backupOriginalPath = null;
-        string? backupTargetPath = null;
         string originalExtension = Path.GetExtension(filePath) ?? "";
         string targetPath = originalExtension.Equals(".cbr", StringComparison.OrdinalIgnoreCase) 
             ? Path.ChangeExtension(filePath, ".cbz") 
@@ -71,22 +128,19 @@ internal static class ArchiveSwapService
             string? existingXmlFile = Directory.GetFiles(tempDir, "*", SearchOption.AllDirectories)
                 .FirstOrDefault(f => Path.GetFileName(f).Equals("ComicInfo.xml", StringComparison.OrdinalIgnoreCase));
 
-            ComicInfo comicInfo;
             string? originalXmlContent = null;
-            if (existingXmlFile != null && File.Exists(existingXmlFile))
+            if (existingXmlFile != null)
             {
                 try
                 {
                     // Validate the XML against the official schema before deserialization (logs warnings)
                     ComicInfoXmlSanitizer.ValidateXml(existingXmlFile);
-                    originalXmlContent = File.ReadAllText(existingXmlFile);
-                    comicInfo = ComicInfoXmlSanitizer.DeserializeComicInfo(originalXmlContent);
                 }
                 catch (Exception ex)
                 {
-                    AppLogger.LogWarning($"Failed to read existing ComicInfo.xml during edit: {ex.Message}. Initializing new metadata.");
-                    comicInfo = new ComicInfo();
+                    AppLogger.LogWarning($"Failed to validate existing ComicInfo.xml during edit: {ex.Message}.");
                 }
+                originalXmlContent = File.ReadAllText(existingXmlFile);
 
                 // If existing XML was in a subfolder or different case, remove it so clean root ComicInfo.xml is written
                 if (!existingXmlFile.Equals(Path.Combine(tempDir, "ComicInfo.xml"), StringComparison.Ordinal))
@@ -101,19 +155,17 @@ internal static class ArchiveSwapService
                     }
                 }
             }
-            else
-            {
-                // If no ComicInfo.xml existed in archive, read existing legacy metadata (e.g. from zip comment)
-                comicInfo = ComicArchiveHandler.ReadMetadata(filePath, cancellationToken);
-            }
+
+            // Repacking drops the zip comment, so legacy tags stored there are folded in here
+            var (comicInfo, snapshotXml) = ComicArchiveHandler.LoadForEdit(filePath, originalXmlContent, cancellationToken);
 
             // Create automated pre-write metadata backup snapshot with provenance
             try
             {
-                var backupService = new InkTag.Core.Backup.MetadataBackupService();
+                var backupService = new MetadataBackupService();
                 backupService.CreateBackup(
                     filePath,
-                    originalXmlContent,
+                    snapshotXml,
                     "EditMetadata",
                     batchJobId: batchJobId,
                     coverDHash: coverDHash,
@@ -156,8 +208,8 @@ internal static class ArchiveSwapService
                 ComicInfoXmlSanitizer.SerializeComicInfo(comicInfo, fs);
             }
 
-            // 3. Safe repack: Repack into a temporary CBZ archive inside the temporary path
-            tempCbzPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".cbz.tmp");
+            // 3. Safe repack: Repack into a temporary archive next to the target
+            tempCbzPath = CreateStagingPath(targetPath);
             using (Stream stream = File.OpenWrite(tempCbzPath))
             using (var writer = new ZipWriter(stream, new ZipWriterOptions(CompressionType.Deflate)))
             {
@@ -187,58 +239,10 @@ internal static class ArchiveSwapService
                 }
             }
 
-            // 5. Atomic-like Swap
-            if (File.Exists(targetPath))
-            {
-                backupTargetPath = targetPath + "." + Guid.NewGuid().ToString() + ".bak";
-                File.Move(targetPath, backupTargetPath);
-            }
-
-            if (!filePath.Equals(targetPath, StringComparison.OrdinalIgnoreCase))
-            {
-                backupOriginalPath = filePath + "." + Guid.NewGuid().ToString() + ".bak";
-                File.Move(filePath, backupOriginalPath);
-            }
-
-            bool swapSucceeded = false;
-            try
-            {
-                File.Move(tempCbzPath, targetPath);
-                tempCbzPath = null;
-                swapSucceeded = true;
-            }
-            catch (Exception)
-            {
-                // Rollback swap
-                if (backupTargetPath != null && File.Exists(backupTargetPath))
-                {
-                    if (File.Exists(targetPath)) File.Delete(targetPath);
-                    File.Move(backupTargetPath, targetPath);
-                    backupTargetPath = null;
-                }
-
-                if (backupOriginalPath != null && File.Exists(backupOriginalPath))
-                {
-                    File.Move(backupOriginalPath, filePath);
-                    backupOriginalPath = null;
-                }
-
-                throw;
-            }
-            finally
-            {
-                if (swapSucceeded)
-                {
-                    if (backupTargetPath != null && File.Exists(backupTargetPath))
-                    {
-                        try { File.Delete(backupTargetPath); } catch (Exception ex) { AppLogger.LogDebug($"Backup target cleanup notice: {ex.Message}"); }
-                    }
-                    if (backupOriginalPath != null && File.Exists(backupOriginalPath))
-                    {
-                        try { File.Delete(backupOriginalPath); } catch (Exception ex) { AppLogger.LogDebug($"Backup original cleanup notice: {ex.Message}"); }
-                    }
-                }
-            }
+            // 5. Swap into place, then point existing backups at the new path if a CBR became a CBZ
+            SwapIntoPlace(tempCbzPath, filePath, targetPath);
+            tempCbzPath = null;
+            MetadataBackupService.TryRecordPathMove(filePath, targetPath);
         }
         finally
         {
@@ -312,8 +316,16 @@ internal static class ArchiveSwapService
                 try { File.Delete(existingXmlToClean); } catch { }
             }
 
+            // A blank snapshot means the comic had no metadata: restore that, rather than writing an empty file
             string xmlPath = Path.Combine(tempDir, "ComicInfo.xml");
-            File.WriteAllText(xmlPath, xmlContent, Encoding.UTF8);
+            if (string.IsNullOrWhiteSpace(xmlContent))
+            {
+                File.Delete(xmlPath);
+            }
+            else
+            {
+                File.WriteAllText(xmlPath, xmlContent, Encoding.UTF8);
+            }
 
             string? stagedDir = Path.GetDirectoryName(stagedCbzPath);
             if (!string.IsNullOrEmpty(stagedDir) && !Directory.Exists(stagedDir))
@@ -386,9 +398,7 @@ internal static class ArchiveSwapService
             throw new IOException($"Cannot convert '{Path.GetFileName(filePath)}' to CBZ because '{Path.GetFileName(targetPath)}' already exists on disk.");
         }
 
-        string tempCbzPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".cbz.tmp");
-        string? backupOriginalPath = null;
-        string? backupTargetPath = null;
+        string tempCbzPath = CreateStagingPath(targetPath);
 
         try
         {
@@ -399,13 +409,13 @@ internal static class ArchiveSwapService
                 string? originalXml = null;
                 try
                 {
-                    originalXml = ComicArchiveHandler.GetRawMetadataXml(filePath);
+                    originalXml = ComicArchiveHandler.GetSnapshotXml(filePath);
                 }
                 catch { }
 
                 try
                 {
-                    var backupService = new InkTag.Core.Backup.MetadataBackupService();
+                    var backupService = new MetadataBackupService();
                     backupService.CreateBackup(filePath, originalXml, "UpdateMetadataXml");
                 }
                 catch (Exception ex)
@@ -416,37 +426,12 @@ internal static class ArchiveSwapService
 
             StageMetadataXml(filePath, xmlContent, tempCbzPath, cancellationToken);
 
-            if (File.Exists(targetPath))
-            {
-                backupTargetPath = targetPath + ".target.bak." + Guid.NewGuid().ToString("N");
-                File.Move(targetPath, backupTargetPath);
-            }
-            if (!targetPath.Equals(filePath, StringComparison.OrdinalIgnoreCase) && File.Exists(filePath))
-            {
-                backupOriginalPath = filePath + ".orig.bak." + Guid.NewGuid().ToString("N");
-                File.Move(filePath, backupOriginalPath);
-            }
-
-            File.Move(tempCbzPath, targetPath);
-
-            if (backupTargetPath != null && File.Exists(backupTargetPath)) File.Delete(backupTargetPath);
-            if (backupOriginalPath != null && File.Exists(backupOriginalPath)) File.Delete(backupOriginalPath);
-        }
-        catch (Exception)
-        {
-            if (backupTargetPath != null && File.Exists(backupTargetPath))
-            {
-                try { File.Move(backupTargetPath, targetPath, overwrite: true); } catch { }
-            }
-            if (backupOriginalPath != null && File.Exists(backupOriginalPath))
-            {
-                try { File.Move(backupOriginalPath, filePath, overwrite: true); } catch { }
-            }
-            throw;
+            SwapIntoPlace(tempCbzPath, filePath, targetPath);
+            MetadataBackupService.TryRecordPathMove(filePath, targetPath);
         }
         finally
         {
-            if (tempCbzPath != null && File.Exists(tempCbzPath))
+            if (File.Exists(tempCbzPath))
             {
                 try { File.Delete(tempCbzPath); } catch { }
             }

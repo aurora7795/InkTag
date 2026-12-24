@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using InkTag.Core.Backup;
 using InkTag.Core.Parsing;
 
 namespace InkTag.Core.Renaming;
@@ -242,9 +243,24 @@ public static class ComicFileRenamer
             // Case-only rename on case-insensitive filesystems (macOS / Windows)
             if (!string.Equals(originalFilePath, targetPath, StringComparison.Ordinal))
             {
+                // On case-sensitive filesystems the target can be a different file: check before moving anything
+                if (Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(targetPath))!).Any(f => string.Equals(Path.GetFileName(f), newFilename, StringComparison.Ordinal)))
+                {
+                    throw new IOException($"Target file '{targetPath}' already exists.");
+                }
+
                 string tempPath = Path.Combine(dir, $"__inktag_rename_tmp_{Guid.NewGuid():N}{Path.GetExtension(originalFilePath)}");
                 File.Move(originalFilePath, tempPath);
-                File.Move(tempPath, targetPath);
+                try
+                {
+                    File.Move(tempPath, targetPath);
+                }
+                catch
+                {
+                    File.Move(tempPath, originalFilePath);
+                    throw;
+                }
+                MetadataBackupService.TryRecordPathMove(originalFilePath, targetPath);
                 return targetPath;
             }
             return originalFilePath;
@@ -263,6 +279,7 @@ public static class ComicFileRenamer
         }
 
         File.Move(originalFilePath, targetPath);
+        MetadataBackupService.TryRecordPathMove(originalFilePath, targetPath);
         return targetPath;
     }
 

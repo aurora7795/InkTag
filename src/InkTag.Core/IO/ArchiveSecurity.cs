@@ -16,56 +16,52 @@ public static class ArchiveSecurity
     public const long MaxSingleEntryBytes = 256L * 1024 * 1024; // 256 MiB
     public const long MaxMetadataEntryBytes = 16L * 1024 * 1024; // 16 MiB
 
-    /// <summary>
-    /// Resolves symlinks/reparse points along the existing portion of a path and returns the canonical full path.
-    /// </summary>
-    public static string ResolveRealPath(string path)
-    {
-        string fullPath = Path.GetFullPath(path);
-        var trailingSegments = new Stack<string>();
-        string current = fullPath;
+    private const int MaxLinkDepth = 40;
 
-        while (!string.IsNullOrEmpty(current) && !File.Exists(current) && !Directory.Exists(current))
+    /// <summary>
+    /// Returns the canonical full path with every symlink/junction resolved, including links in parent directories.
+    /// Segments that do not exist are kept as given.
+    /// </summary>
+    /// <exception cref="IOException">The path contains a symlink cycle.</exception>
+    public static string ResolveRealPath(string path) => ResolveRealPath(Path.GetFullPath(path), 0);
+
+    private static string ResolveRealPath(string fullPath, int depth)
+    {
+        if (depth > MaxLinkDepth)
         {
-            string? parent = Path.GetDirectoryName(current);
-            string name = Path.GetFileName(current);
-            if (string.IsNullOrEmpty(parent) || parent == current)
-            {
-                break;
-            }
-            if (!string.IsNullOrEmpty(name))
-            {
-                trailingSegments.Push(name);
-            }
-            current = parent;
+            throw new IOException($"Too many levels of symbolic links in '{fullPath}'.");
         }
 
-        string resolvedBase = current;
+        string current = Path.GetPathRoot(fullPath) ?? string.Empty;
+        string[] segments = fullPath[current.Length..].Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+
+        for (int i = 0; i < segments.Length; i++)
+        {
+            string next = Path.Combine(current, segments[i]);
+            string? link = GetLinkTarget(next);
+            if (link != null)
+            {
+                // The target may itself pass through links, so start again from its root
+                string target = Path.GetFullPath(link, current);
+                return ResolveRealPath(Path.Combine(target, Path.Combine(segments[(i + 1)..])), depth + 1);
+            }
+            current = next;
+        }
+
+        return current;
+    }
+
+    private static string? GetLinkTarget(string path)
+    {
         try
         {
-            if (File.Exists(current))
-            {
-                var target = File.ResolveLinkTarget(current, returnFinalTarget: true);
-                if (target != null) resolvedBase = target.FullName;
-            }
-            else if (Directory.Exists(current))
-            {
-                var target = Directory.ResolveLinkTarget(current, returnFinalTarget: true);
-                if (target != null) resolvedBase = target.FullName;
-            }
+            return Directory.Exists(path) ? new DirectoryInfo(path).LinkTarget : new FileInfo(path).LinkTarget;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            // Fall back to Path.GetFullPath if link resolution is unsupported or inaccessible.
+            return null; // Link resolution is unsupported or inaccessible here
         }
-
-        string result = resolvedBase;
-        while (trailingSegments.Count > 0)
-        {
-            result = Path.Combine(result, trailingSegments.Pop());
-        }
-
-        return Path.GetFullPath(result);
     }
 
     /// <summary>

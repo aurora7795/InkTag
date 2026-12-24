@@ -23,6 +23,7 @@ public partial class SeriesSearchWizardWindow : Window
     private readonly MetadataScraperService _scraperService;
     private readonly ulong? _localCoverHash;
     private readonly string? _filePath;
+    private readonly int _bulkSelectionCount;
     private Bitmap? _localCoverBitmap;
     private SeriesSearchResult? _selectedSeries;
     private readonly List<CandidateItemViewModel> _allIssues = new();
@@ -38,20 +39,29 @@ public partial class SeriesSearchWizardWindow : Window
     public bool ApplySeriesToRemainingUnmatched { get; private set; }
     public SeriesSearchResult? ChosenSeries => _selectedSeries;
 
-    public SeriesSearchWizardWindow() : this(string.Empty, null, null, false)
+    public SeriesSearchWizardWindow() : this(string.Empty, null, null, false, 1)
     {
     }
 
-    public SeriesSearchWizardWindow(string initialSeriesQuery, ulong? localCoverHash = null, string? filePath = null, bool isBulkQueueMode = false)
+    public SeriesSearchWizardWindow(string initialSeriesQuery, ulong? localCoverHash = null, string? filePath = null, bool isBulkQueueMode = false, int bulkSelectionCount = 1)
     {
         InitializeComponent();
         _localCoverHash = localCoverHash;
         _filePath = filePath;
+        _bulkSelectionCount = Math.Max(1, bulkSelectionCount);
         _scraperService = new MetadataScraperService(new AppSettingsService());
 
         if (RecheckUnmatchedCheckBox != null)
         {
-            RecheckUnmatchedCheckBox.IsVisible = isBulkQueueMode;
+            // With an explicit multi-row selection the highlighted rows define the scope;
+            // the queue-wide rematch option would be a surprising side effect, so hide it.
+            RecheckUnmatchedCheckBox.IsVisible = isBulkQueueMode && _bulkSelectionCount <= 1;
+        }
+
+        if (MultiRowApplyHintText != null && _bulkSelectionCount > 1)
+        {
+            MultiRowApplyHintText.Text = $"⚡ {_bulkSelectionCount} queue rows selected — this series will be applied to all of them, each matched to its own issue. Other queue rows are not touched.";
+            MultiRowApplyHintText.IsVisible = true;
         }
 
         if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))

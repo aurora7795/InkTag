@@ -259,27 +259,78 @@ public class BulkScrapeItemViewModel : ObservableObject
             sb.AppendLine($"Match Confidence: {FormatPercent(MatchConfidence)}");
             sb.AppendLine("────────────────────────");
 
-            bool seriesMatched = !string.IsNullOrEmpty(Item.ParsedQuery.Series) &&
-                                 !string.IsNullOrEmpty(MatchedCandidate.SeriesTitle);
-            string seriesIcon = seriesMatched ? "✓" : "○";
-            sb.AppendLine($"{seriesIcon} Series: '{MatchedCandidate.SeriesTitle}'");
+            string CleanName(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray());
+            string querySeries = Item.ParsedQuery.Series ?? string.Empty;
+            string candSeries = MatchedCandidate.SeriesTitle ?? string.Empty;
+            string seriesIcon;
+            if (!string.IsNullOrEmpty(querySeries) && !string.IsNullOrEmpty(candSeries))
+            {
+                if (string.Equals(CleanName(querySeries), CleanName(candSeries), StringComparison.OrdinalIgnoreCase))
+                {
+                    seriesIcon = "✓";
+                }
+                else if (CleanName(candSeries).Contains(CleanName(querySeries), StringComparison.OrdinalIgnoreCase) ||
+                         CleanName(querySeries).Contains(CleanName(candSeries), StringComparison.OrdinalIgnoreCase))
+                {
+                    seriesIcon = "~";
+                }
+                else
+                {
+                    seriesIcon = "✗";
+                }
+            }
+            else
+            {
+                seriesIcon = "○";
+            }
+            sb.AppendLine($"{seriesIcon} Series: '{MatchedCandidate.SeriesTitle}' (file: '{querySeries}')");
 
-            bool issueMatched = !string.IsNullOrEmpty(Item.ParsedQuery.IssueNumber) &&
-                                !string.IsNullOrEmpty(MatchedCandidate.IssueNumber) &&
-                                ComicVineProvider.NormalizeIssueNumber(Item.ParsedQuery.IssueNumber) == ComicVineProvider.NormalizeIssueNumber(MatchedCandidate.IssueNumber);
+            bool issueMatched = ComicVineProvider.IssueNumbersMatch(Item.ParsedQuery.IssueNumber, MatchedCandidate.IssueNumber, MatchedCandidate.SeriesTitle);
             string issueIcon = issueMatched ? "✓" : "○";
-            sb.AppendLine($"{issueIcon} Issue: #{MatchedCandidate.IssueNumber}");
+            sb.AppendLine($"{issueIcon} Issue: #{MatchedCandidate.IssueNumber} (file: '{Item.ParsedQuery.IssueNumber}')");
 
             if (Item.ParsedQuery.Year.HasValue)
             {
-                if (MatchedCandidate.VolumeStartYear.HasValue)
+                int? candYear = null;
+                if (!string.IsNullOrEmpty(MatchedCandidate.CoverDate) &&
+                    DateTime.TryParse(MatchedCandidate.CoverDate, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedDate))
                 {
-                    sb.AppendLine($"✓ Year: {Item.ParsedQuery.Year.Value} (Volume Start: {MatchedCandidate.VolumeStartYear.Value})");
+                    candYear = parsedDate.Year;
                 }
-                else if (!string.IsNullOrEmpty(MatchedCandidate.CoverDate))
+                else if (MatchedCandidate.VolumeStartYear.HasValue)
                 {
-                    sb.AppendLine($"✓ Cover Date: {MatchedCandidate.CoverDate}");
+                    candYear = MatchedCandidate.VolumeStartYear.Value;
                 }
+
+                int qYear = Item.ParsedQuery.Year.Value;
+                if (!candYear.HasValue)
+                {
+                    sb.AppendLine($"○ Year: {qYear} (candidate year unknown)");
+                }
+                else
+                {
+                    int yearDiff = Math.Abs(qYear - candYear.Value);
+                    if (yearDiff == 0)
+                    {
+                        sb.AppendLine($"✓ Year: {qYear} = candidate {candYear.Value}");
+                    }
+                    else if (yearDiff == 1)
+                    {
+                        sb.AppendLine($"~ Year: file {qYear} vs candidate {candYear.Value} (adjacent, +bonus)");
+                    }
+                    else if (MatchedCandidate.VolumeStartYear.HasValue && qYear >= MatchedCandidate.VolumeStartYear.Value && qYear <= MatchedCandidate.VolumeStartYear.Value + 60)
+                    {
+                        sb.AppendLine($"~ Year: file {qYear} within volume run from {MatchedCandidate.VolumeStartYear.Value} (+small bonus)");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"✗ Year: file {qYear} vs candidate {candYear.Value} (SEVERE MISMATCH — confidence penalty applied)");
+                    }
+                }
+            }
+            else
+            {
+                sb.AppendLine("○ Year: not specified in file (skipped)");
             }
 
             if (HasVisualScore)

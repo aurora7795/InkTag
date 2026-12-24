@@ -266,6 +266,14 @@ public class MetadataScraperService : IDisposable
         {
             var fetchedMetadata = await FetchMetadataAsync(topMatch.IssueId, ct);
 
+            // Fully automatic provenance: the volume was picked by ranking alone. Publisher and
+            // imprint cannot be trusted from an automatic match (publisher editions frequently
+            // share cover art, so the chosen volume may be a different edition of the same
+            // issue). They are only written when a user explicitly picked the volume, which
+            // never happens on this path (CLI scrape / MCP auto-scrape).
+            fetchedMetadata.Publisher = null;
+            fetchedMetadata.Imprint = null;
+
             string introNote = detectedIntroPage ? " [Intro Page Detected; Matched on Page 2 Cover]" : "";
             string visualNote = topMatch.VisualSimilarity.HasValue && topMatch.VisualSimilarity.Value >= 0.70
                 ? $" [Cover Match: {(int)Math.Round(topMatch.VisualSimilarity.Value * 100)}%]"

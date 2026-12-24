@@ -150,6 +150,81 @@ public class ScraperTests
     }
 
     [Fact]
+    public async Task ComicVineProvider_FetchComicMetadata_PopulatesPublisherFromVolume()
+    {
+        // Regression: ComicVine issue details return publisher/imprint as null — they live on the
+        // volume. Saved bulk-queue files therefore ended up without a Publisher. The provider must
+        // now enrich the issue detail with the (cached) volume detail.
+        string issueJson = @"{
+            ""status_code"": 1,
+            ""results"": {
+                ""id"": 1150702,
+                ""name"": ""Band 8"",
+                ""issue_number"": ""8"",
+                ""cover_date"": ""2023-04-01"",
+                ""publisher"": null,
+                ""imprint"": null,
+                ""volume"": { ""id"": 156426, ""name"": ""Solo Leveling - Altaverse"" }
+            }
+        }";
+        string volumeJson = @"{
+            ""status_code"": 1,
+            ""results"": {
+                ""id"": 156426,
+                ""name"": ""Solo Leveling - Altaverse"",
+                ""publisher"": { ""id"": 828, ""name"": ""Altaverse"" },
+                ""imprint"": { ""id"": 3200, ""name"": ""Comic Extra"" }
+            }
+        }";
+
+        var mockHandler = new CustomMockHandler((req, _) =>
+        {
+            string body = req.RequestUri!.AbsolutePath.Contains("/volume/") ? volumeJson : issueJson;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+        });
+        var rateClient = new RateLimitedHttpClient(new HttpClient(mockHandler));
+        var provider = new ComicVineProvider(rateClient);
+
+        var comic = await provider.FetchComicMetadataAsync("1150702", "valid_key");
+
+        Assert.Equal("Band 8", comic.Title);
+        Assert.Equal("Solo Leveling - Altaverse", comic.Series);
+        Assert.Equal("Altaverse", comic.Publisher);
+        Assert.Equal("Comic Extra", comic.Imprint);
+    }
+
+    [Fact]
+    public async Task ComicVineProvider_FetchComicMetadata_VolumePublisherLookupFailureIsSoft()
+    {
+        // A failing volume lookup must never break the metadata save: issue fields are still
+        // returned, publisher simply stays empty.
+        string issueJson = @"{
+            ""status_code"": 1,
+            ""results"": {
+                ""id"": 1150702,
+                ""name"": ""Band 8"",
+                ""issue_number"": ""8"",
+                ""volume"": { ""id"": 156426, ""name"": ""Solo Leveling - Altaverse"" }
+            }
+        }";
+
+        var mockHandler = new CustomMockHandler((req, _) =>
+        {
+            string body = req.RequestUri!.AbsolutePath.Contains("/volume/")
+                ? @"{ ""status_code"": 0, ""error"": ""Not Found"", ""results"": null }"
+                : issueJson;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+        });
+        var rateClient = new RateLimitedHttpClient(new HttpClient(mockHandler));
+        var provider = new ComicVineProvider(rateClient);
+
+        var comic = await provider.FetchComicMetadataAsync("1150702", "valid_key");
+
+        Assert.Equal("Band 8", comic.Title);
+        Assert.True(string.IsNullOrWhiteSpace(comic.Publisher));
+    }
+
+    [Fact]
     public void MetadataScraperService_ApplyMetadata_FillMissingOnly()
     {
         string tempFile = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");

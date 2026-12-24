@@ -48,8 +48,9 @@ public static class AgentOperations
 {
     /// <summary>
     /// Collects supported comic files from a file or directory path, filtering out macOS AppleDouble and __MACOSX entries.
+    /// Files found in a directory can be narrowed with <paramref name="fileFilter"/> (e.g. to enforce a sandbox).
     /// </summary>
-    public static List<string> CollectComicFiles(string targetPath, bool recursive = false)
+    public static List<string> CollectComicFiles(string targetPath, bool recursive = false, Func<string, bool>? fileFilter = null)
     {
         if (File.Exists(targetPath))
         {
@@ -59,7 +60,7 @@ public static class AgentOperations
         {
             var searchOpt = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
             return Directory.EnumerateFiles(targetPath, "*.*", searchOpt)
-                .Where(MetadataEditor.IsSupportedComicFile)
+                .Where(f => MetadataEditor.IsSupportedComicFile(f) && (fileFilter == null || fileFilter(f)))
                 .ToList();
         }
         throw new FileNotFoundException("Target file or directory not found.", targetPath);
@@ -73,17 +74,15 @@ public static class AgentOperations
         string directoryPath, 
         IEnumerable<string>? missingFields = null, 
         bool recursive = false,
-        bool onlyUntagged = false)
+        bool onlyUntagged = false,
+        Func<string, bool>? fileFilter = null)
     {
         if (!Directory.Exists(directoryPath))
         {
             throw new DirectoryNotFoundException($"Directory not found: {directoryPath}");
         }
 
-        var searchOption = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-        var files = Directory.EnumerateFiles(directoryPath, "*.*", searchOption)
-            .Where(MetadataEditor.IsSupportedComicFile)
-            .ToList();
+        var files = CollectComicFiles(directoryPath, recursive, fileFilter);
 
         var missingFieldList = missingFields?
             .Where(s => !string.IsNullOrWhiteSpace(s))
@@ -152,7 +151,7 @@ public static class AgentOperations
     /// <summary>
     /// Updates metadata for a file or directory using a JSON patch object string.
     /// </summary>
-    public static AgentUpdateResult UpdatePath(MetadataEditor editor, string targetPath, string jsonPatch, bool dryRun = false, bool recursive = false)
+    public static AgentUpdateResult UpdatePath(MetadataEditor editor, string targetPath, string jsonPatch, bool dryRun = false, bool recursive = false, Func<string, bool>? fileFilter = null)
     {
         if (File.Exists(targetPath))
         {
@@ -176,13 +175,10 @@ public static class AgentOperations
         else if (Directory.Exists(targetPath))
         {
             var warnings = MetadataEditor.ApplyJsonPatch(new ComicInfo(), jsonPatch);
-            var searchOption = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
 
             if (dryRun)
             {
-                var files = Directory.EnumerateFiles(targetPath, "*.*", searchOption)
-                    .Where(MetadataEditor.IsSupportedComicFile)
-                    .ToList();
+                var files = CollectComicFiles(targetPath, recursive, fileFilter);
 
                 var fileDiffs = files.Select(f => new FileUpdateDiffResult
                 {
@@ -201,7 +197,7 @@ public static class AgentOperations
             }
             else
             {
-                var report = editor.BulkEditMetadataFromJson(targetPath, jsonPatch, recursive);
+                var report = editor.BulkEditMetadataFromJson(targetPath, jsonPatch, recursive, fileFilter);
                 return new AgentUpdateResult
                 {
                     IsDirectory = true,

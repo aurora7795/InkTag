@@ -47,10 +47,30 @@ public class BulkScrapeQueueItem
     public string StatusMessage { get; set; } = "Ready";
     public string? ErrorMessage { get; set; }
     
-    public ComicSearchResult? MatchedCandidate { get; set; }
+    private ComicSearchResult? _matchedCandidate;
+    public ComicSearchResult? MatchedCandidate
+    {
+        get => _matchedCandidate;
+        set
+        {
+            _matchedCandidate = value;
+            FetchedMetadata = null; // Belongs to the previous match
+        }
+    }
     public List<ComicSearchResult> Candidates { get; set; } = new();
     public ComicInfo? FetchedMetadata { get; set; }
     public bool IsSelected { get; set; } = true;
+
+    /// <summary>
+    /// True when <see cref="MatchedCandidate"/> originates from a volume the user explicitly
+    /// chose (Series Search Wizard pick, "Rematch unmatched" against a chosen series, or a
+    /// manually confirmed match). Publisher/Imprint — which are volume attributes — are only
+    /// written on save for such items: automatic ranking cannot reliably distinguish publisher
+    /// editions because licensed reprints frequently share near-identical cover art, and a
+    /// confident-but-wrong volume would inject a confidently-wrong Publisher.
+    /// Resets to false whenever the automatic queue pipeline (re-)assigns a candidate.
+    /// </summary>
+    public bool VolumeUserChosen { get; set; }
 
     public double VisualSimilarity => MatchedCandidate?.VisualSimilarity ?? 0.0;
     public double MatchConfidence => MatchedCandidate?.MatchConfidence ?? 0.0;
@@ -268,8 +288,7 @@ public class BulkScrapeQueueService
                             var candidatePool = volumeIssues.Select(CloneSearchResult).ToList();
                             if (!string.IsNullOrWhiteSpace(item.ParsedQuery.IssueNumber))
                             {
-                                string cleanTargetNum = ComicVineProvider.NormalizeIssueNumber(item.ParsedQuery.IssueNumber);
-                                if (!candidatePool.Any(i => ComicVineProvider.NormalizeIssueNumber(i.IssueNumber) == cleanTargetNum))
+                                if (!candidatePool.Any(i => ComicVineProvider.IssueNumbersMatch(item.ParsedQuery.IssueNumber, i.IssueNumber, i.SeriesTitle)))
                                 {
                                     try
                                     {
@@ -295,9 +314,8 @@ public class BulkScrapeQueueService
                             // On-demand cover hashing: Ensure candidates matching this specific issue have cover hashes computed
                             if (item.LocalCoverHash != 0 && !string.IsNullOrWhiteSpace(item.ParsedQuery.IssueNumber))
                             {
-                                string cleanTargetNum = ComicVineProvider.NormalizeIssueNumber(item.ParsedQuery.IssueNumber);
                                 var unhashedMatches = candidatePool
-                                    .Where(c => ComicVineProvider.NormalizeIssueNumber(c.IssueNumber) == cleanTargetNum && (!c.CoverHash.HasValue || c.CoverHash.Value == 0))
+                                    .Where(c => ComicVineProvider.IssueNumbersMatch(item.ParsedQuery.IssueNumber, c.IssueNumber, c.SeriesTitle) && (!c.CoverHash.HasValue || c.CoverHash.Value == 0))
                                     .Take(5)
                                     .ToList();
 
@@ -343,9 +361,10 @@ public class BulkScrapeQueueService
 
                                 item.Candidates = ranked;
                                 item.MatchedCandidate = top;
+                                item.VolumeUserChosen = false;
 
                                 string introLabel = item.DetectedIntroPage ? " (Page 2 Cover)" : "";
-                                if (top.VisualSimilarity >= options.VisualSimilarityThreshold || top.MatchConfidence >= options.ConfidenceThreshold)
+                                if (IsAutoMatch(top, options))
                                 {
                                     item.Status = BulkScrapeItemStatus.Matched;
                                     item.StatusMessage = $"Matched{introLabel}: {top.SeriesTitle} #{top.IssueNumber} (Visual: {(int)Math.Round((top.VisualSimilarity ?? 0) * 100)}%)";
@@ -415,9 +434,10 @@ public class BulkScrapeQueueService
 
                                 item.Candidates = ranked;
                                 item.MatchedCandidate = top;
+                                item.VolumeUserChosen = false;
 
                                 string introLabel = item.DetectedIntroPage ? " (Page 2 Cover)" : "";
-                                if (top.VisualSimilarity >= options.VisualSimilarityThreshold || top.MatchConfidence >= options.ConfidenceThreshold)
+                                if (IsAutoMatch(top, options))
                                 {
                                     item.Status = BulkScrapeItemStatus.Matched;
                                     item.StatusMessage = $"Matched{introLabel}: {top.SeriesTitle} #{top.IssueNumber} (Visual: {(int)Math.Round((top.VisualSimilarity ?? 0) * 100)}%)";
@@ -473,21 +493,10 @@ public class BulkScrapeQueueService
         try
         {
             var seriesResults = (await _scraperService.SearchSeriesAsync(seriesName, ct)).ToList();
-            SeriesSearchResult? matchingVolume = null;
-
-            if (sampleYear.HasValue)
-            {
-                matchingVolume = seriesResults
-                    .Where(v => v.StartYear.HasValue && v.StartYear.Value <= sampleYear.Value)
-                    .OrderByDescending(v => v.StartYear ?? 0)
-                    .FirstOrDefault()
-                    ?? seriesResults.FirstOrDefault(v => v.StartYear.HasValue && Math.Abs(v.StartYear.Value - sampleYear.Value) <= 1)
-                    ?? seriesResults.FirstOrDefault();
-            }
-            else
-            {
-                matchingVolume = seriesResults.FirstOrDefault();
-            }
+            // Same ranking as single-file search: title first, then year ("Batman", not the newer "Batman Beyond")
+            var matchingVolume = ComicVineProvider
+                .RankVolumes(seriesResults, new ComicSearchQuery { Series = seriesName, Year = sampleYear }, take: 1)
+                .FirstOrDefault();
 
             if (matchingVolume != null)
             {
@@ -525,6 +534,40 @@ public class BulkScrapeQueueService
             .Where(i => i.Status != BulkScrapeItemStatus.Saved && (i.Status == BulkScrapeItemStatus.Unmatched || i.Status == BulkScrapeItemStatus.LowConfidence || i.Status == BulkScrapeItemStatus.Error || i.MatchedCandidate == null))
             .ToList();
 
+        return await RematchItemsWithSeriesCoreAsync(targetList, volumeId, seriesTitle, volumeStartYear, options, progress, ct);
+    }
+
+    /// <summary>
+    /// Re-evaluates and matches an explicit list of user-chosen queue items against a series volume,
+    /// regardless of their current status (only already-saved items are skipped).
+    /// Used when a series is applied to multiple highlighted rows at once.
+    /// </summary>
+    public async Task<int> RematchSelectedItemsWithSeriesAsync(
+        IEnumerable<BulkScrapeQueueItem> items,
+        string volumeId,
+        string seriesTitle,
+        int? volumeStartYear,
+        BulkScrapeOptions options,
+        IProgress<BulkScrapeProgressReport>? progress = null,
+        CancellationToken ct = default)
+    {
+        var targetList = items
+            .Where(i => i.Status != BulkScrapeItemStatus.Saved)
+            .Distinct()
+            .ToList();
+
+        return await RematchItemsWithSeriesCoreAsync(targetList, volumeId, seriesTitle, volumeStartYear, options, progress, ct);
+    }
+
+    private async Task<int> RematchItemsWithSeriesCoreAsync(
+        IList<BulkScrapeQueueItem> targetList,
+        string volumeId,
+        string seriesTitle,
+        int? volumeStartYear,
+        BulkScrapeOptions options,
+        IProgress<BulkScrapeProgressReport>? progress,
+        CancellationToken ct)
+    {
         if (targetList.Count == 0) return 0;
 
         AppLogger.LogInfo($"[BulkScrape] Rematching {targetList.Count} items against chosen series '{seriesTitle}' (Volume {volumeId})...");
@@ -548,17 +591,43 @@ public class BulkScrapeQueueService
 
             item.Status = BulkScrapeItemStatus.ComparingVisuals;
             item.StatusMessage = $"Rematching against '{seriesTitle}'...";
-            ReportProgress(progress, queueList, i + 1, item, item.StatusMessage);
+            ReportProgress(progress, targetList, i + 1, item, item.StatusMessage);
 
             try
             {
+                // Ensure the item has a local cover hash even when the main queue pipeline
+                // (ProcessQueueAsync) never ran for it — otherwise visual confirmation is silently lost.
+                if (item.LocalCoverHash == 0)
+                {
+                    try
+                    {
+                        var coverBytes = _metadataEditor.ExtractCoverImageBytes(item.FilePath);
+                        if (coverBytes != null && coverBytes.Length > 0)
+                        {
+                            ulong coverHash = PerceptualHashService.ComputeDHash(coverBytes);
+                            if (coverHash != 0)
+                            {
+                                item.LocalCoverHash = coverHash;
+                                item.LocalCoverBytes ??= coverBytes;
+                                item.LocalThumbnailBytes ??= PerceptualHashService.CreateThumbnail(coverBytes);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.LogWarning($"[BulkScrape] Rematch cover extraction failed for '{item.Filename}': {ex.Message}");
+                    }
+                }
+
+                // The shared volume issue objects act as a cover-hash cache across queue items.
+                // Scoring mutates them, so the ranked results must be cloned per item — otherwise a
+                // later item's ranking clobbers MatchConfidence/VisualSimilarity on rows already matched.
                 var candidatePool = volumeIssues.ToList();
 
                 // If specific issue number is needed and not present in initial 100, fetch specifically
                 if (!string.IsNullOrWhiteSpace(item.ParsedQuery.IssueNumber))
                 {
-                    string cleanTargetNum = ComicVineProvider.NormalizeIssueNumber(item.ParsedQuery.IssueNumber);
-                    if (!candidatePool.Any(iss => ComicVineProvider.NormalizeIssueNumber(iss.IssueNumber) == cleanTargetNum))
+                    if (!candidatePool.Any(iss => ComicVineProvider.IssueNumbersMatch(item.ParsedQuery.IssueNumber, iss.IssueNumber, iss.SeriesTitle)))
                     {
                         try
                         {
@@ -578,9 +647,8 @@ public class BulkScrapeQueueService
                 // Ensure candidate covers have hashes for this issue
                 if (item.LocalCoverHash != 0 && !string.IsNullOrWhiteSpace(item.ParsedQuery.IssueNumber))
                 {
-                    string cleanTargetNum = ComicVineProvider.NormalizeIssueNumber(item.ParsedQuery.IssueNumber);
                     var unhashed = candidatePool
-                        .Where(c => ComicVineProvider.NormalizeIssueNumber(c.IssueNumber) == cleanTargetNum && (!c.CoverHash.HasValue || c.CoverHash.Value == 0))
+                        .Where(c => ComicVineProvider.IssueNumbersMatch(item.ParsedQuery.IssueNumber, c.IssueNumber, c.SeriesTitle) && (!c.CoverHash.HasValue || c.CoverHash.Value == 0))
                         .Take(5)
                         .ToList();
                     if (unhashed.Count > 0)
@@ -589,7 +657,9 @@ public class BulkScrapeQueueService
                     }
                 }
 
-                var ranked = RankCandidatesAgainstLocalItem(item, candidatePool, options);
+                var ranked = RankCandidatesAgainstLocalItem(item, candidatePool, options)
+                    .Select(CloneSearchResult)
+                    .ToList();
                 if (ranked.Count > 0)
                 {
                     var top = ranked[0];
@@ -602,7 +672,9 @@ public class BulkScrapeQueueService
                             ulong page1Hash = PerceptualHashService.ComputeDHash(page1Bytes);
                             if (page1Hash != 0)
                             {
-                                var p1Ranked = RankCandidatesWithHash(item, candidatePool, page1Hash, options);
+                                var p1Ranked = RankCandidatesWithHash(item, candidatePool, page1Hash, options)
+                                    .Select(CloneSearchResult)
+                                    .ToList();
                                 if (p1Ranked.Count > 0)
                                 {
                                     var topP1 = p1Ranked[0];
@@ -625,8 +697,11 @@ public class BulkScrapeQueueService
 
                     item.Candidates = ranked;
                     item.MatchedCandidate = top;
+                    // The volume was explicitly chosen by the user via the Series Search Wizard,
+                    // so its Publisher/Imprint are trustworthy for these rows.
+                    item.VolumeUserChosen = true;
 
-                    if (top.MatchConfidence >= options.ConfidenceThreshold || (top.VisualSimilarity.HasValue && top.VisualSimilarity.Value >= options.VisualSimilarityThreshold))
+                    if (IsAutoMatch(top, options))
                     {
                         item.Status = BulkScrapeItemStatus.Matched;
                         string introLabel = item.DetectedIntroPage ? " [Page 2 Cover]" : "";
@@ -647,6 +722,7 @@ public class BulkScrapeQueueService
                     item.Status = BulkScrapeItemStatus.Unmatched;
                     item.StatusMessage = $"No issue match found in series '{seriesTitle}'";
                     item.MatchedCandidate = null;
+                    item.VolumeUserChosen = false;
                     item.IsSelected = false;
                 }
             }
@@ -658,7 +734,7 @@ public class BulkScrapeQueueService
                 item.IsSelected = false;
             }
 
-            ReportProgress(progress, queueList, i + 1, item, item.StatusMessage);
+            ReportProgress(progress, targetList, i + 1, item, item.StatusMessage);
 
             if (options.DiscardCoverBytesAfterHash)
             {
@@ -685,7 +761,7 @@ public class BulkScrapeQueueService
     {
         var targetList = items.Where(i => i.IsSelected && i.MatchedCandidate != null).ToList();
         int savedCount = 0;
-        string batchId = batchJobId ?? ("batch_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N")[..6]);
+        string batchId = batchJobId ?? InkTag.Core.Backup.MetadataBackupService.NewBatchJobId();
 
         for (int i = 0; i < targetList.Count; i++)
         {
@@ -714,6 +790,16 @@ public class BulkScrapeQueueService
 
                 var fetched = item.FetchedMetadata ?? await _scraperService.FetchMetadataAsync(item.MatchedCandidate!.IssueId, ct);
                 item.FetchedMetadata = fetched;
+
+                // Provenance gate: Publisher/Imprint are volume attributes and may only be
+                // written when the user explicitly chose the volume (wizard pick / series
+                // rematch / manually confirmed match). Automatic ranking cannot tell
+                // publisher editions with near-identical covers apart — stay neutral then.
+                if (!item.VolumeUserChosen)
+                {
+                    fetched.Publisher = null;
+                    fetched.Imprint = null;
+                }
 
                 _metadataEditor.EditMetadata(
                     item.FilePath,
@@ -815,6 +901,14 @@ public class BulkScrapeQueueService
         await Task.WhenAll(tasks);
     }
 
+    /// <summary>
+    /// Whether a candidate is safe to select without review. A cover match alone is not enough when the
+    /// candidate's issue number or year contradicts the file.
+    /// </summary>
+    private static bool IsAutoMatch(ComicSearchResult candidate, BulkScrapeOptions options) =>
+        candidate.MatchConfidence >= options.ConfidenceThreshold ||
+        (candidate.VisualSimilarity >= options.VisualSimilarityThreshold && !candidate.ContradictsQuery);
+
     private static List<ComicSearchResult> RankCandidatesAgainstLocalItem(
         BulkScrapeQueueItem item,
         IEnumerable<ComicSearchResult> candidates,
@@ -885,6 +979,7 @@ public class BulkScrapeQueueService
         MatchConfidence = src.MatchConfidence,
         VolumeStartYear = src.VolumeStartYear,
         CoverHash = src.CoverHash,
-        VisualSimilarity = src.VisualSimilarity
+        VisualSimilarity = src.VisualSimilarity,
+        ContradictsQuery = src.ContradictsQuery
     };
 }

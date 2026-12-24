@@ -325,7 +325,6 @@ public class BulkScrapeQueueViewModel : ObservableObject, IDisposable
     public async Task<int> RematchUnmatchedWithSeriesAsync(SeriesSearchResult series)
     {
         if (IsRunning || series == null) return 0;
-
         _isSearching = true;
         IsRunning = true;
         _cts = new CancellationTokenSource();
@@ -399,6 +398,100 @@ public class BulkScrapeQueueViewModel : ObservableObject, IDisposable
             _isSearching = false;
             IsRunning = false;
             foreach (var itemVm in Items)
+            {
+                itemVm.SyncFromItem();
+            }
+            UpdateCounts();
+            OnPropertyChanged(nameof(CanApply));
+        }
+    }
+
+    /// <summary>
+    /// Applies a user-chosen series to an explicit set of highlighted queue rows, matching each row
+    /// to its own issue inside that series (based on parsed issue number and cover similarity).
+    /// Unlike <see cref="RematchUnmatchedWithSeriesAsync"/> this re-matches already matched rows too,
+    /// since the user explicitly reassigned the series for them.
+    /// </summary>
+    public async Task<int> RematchSelectedItemsWithSeriesAsync(SeriesSearchResult series, IEnumerable<BulkScrapeItemViewModel> targetRows)
+    {
+        if (IsRunning || series == null) return 0;
+
+        var targetVms = targetRows?.Distinct().ToList() ?? new List<BulkScrapeItemViewModel>();
+        if (targetVms.Count == 0) return 0;
+
+        _isSearching = true;
+        IsRunning = true;
+        _cts = new CancellationTokenSource();
+        ProgressPercentage = 0;
+        ProgressStatus = $"Applying series '{series.SeriesTitle}' to {targetVms.Count} selected row(s)...";
+
+        var rawQueue = targetVms
+            .Where(i => i.Status != BulkScrapeItemStatus.Saved)
+            .Select(i => i.Item)
+            .ToList();
+
+        if (rawQueue.Count == 0)
+        {
+            _isSearching = false;
+            IsRunning = false;
+            ProgressStatus = "No eligible (unsaved) rows selected to rematch.";
+            return 0;
+        }
+
+        var itemMap = Items.ToDictionary(i => i.Item);
+
+        var progress = new Progress<BulkScrapeProgressReport>(report =>
+        {
+            ProgressPercentage = report.PercentComplete;
+            ProgressStatus = report.StatusMessage;
+
+            if (report.CurrentItem != null && itemMap.TryGetValue(report.CurrentItem, out var itemVm))
+            {
+                itemVm.SyncFromItem();
+            }
+        });
+
+        var options = new BulkScrapeOptions
+        {
+            MergeMode = EffectiveMergeMode,
+            ConfidenceThreshold = _settingsService.Settings.AutoMatchConfidenceThreshold,
+            EnableSmartSeriesGrouping = true,
+            EnableIntroPageFallback = true,
+            StripDetectedIntroPages = _stripDetectedIntroPages
+        };
+
+        try
+        {
+            int matched = await Task.Run(async () =>
+            {
+                return await _queueService.RematchSelectedItemsWithSeriesAsync(
+                    rawQueue,
+                    series.VolumeId,
+                    series.SeriesTitle,
+                    series.StartYear,
+                    options,
+                    progress,
+                    _cts.Token);
+            }, _cts.Token);
+
+            ProgressStatus = $"Series '{series.SeriesTitle}' applied: {matched} of {rawQueue.Count} selected row(s) matched.";
+            return matched;
+        }
+        catch (OperationCanceledException)
+        {
+            ProgressStatus = "Series application was cancelled.";
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            ProgressStatus = $"Series application error: {ex.Message}";
+            return 0;
+        }
+        finally
+        {
+            _isSearching = false;
+            IsRunning = false;
+            foreach (var itemVm in targetVms)
             {
                 itemVm.SyncFromItem();
             }

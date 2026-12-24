@@ -44,6 +44,12 @@ public class ComicSearchResult
 
     // Visual similarity compared to local cover (0.0 to 1.0)
     public double? VisualSimilarity { get; set; }
+
+    /// <summary>
+    /// Set when scoring finds a different issue number or an incompatible year. Such a candidate needs review
+    /// however well its cover matches.
+    /// </summary>
+    public bool ContradictsQuery { get; set; }
 }
 
 public class SeriesSearchResult

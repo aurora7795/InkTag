@@ -192,6 +192,8 @@
                         <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                             <TextBlock x:Name="SelectedSeriesTitleText" Text="Series Title" FontSize="16" FontWeight="Bold" Foreground="#F5E0DC"/>
                             <TextBlock x:Name="SelectedSeriesSubtitleText" Text="Publisher • Start Year" FontSize="12" Foreground="#A6ADC8"/>
+                            <TextBlock x:Name="MultiRowApplyHintText" IsVisible="False" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="#A6E3A1" TextWrapping="Wrap" Margin="0,4,0,0" MaxWidth="420"/>
                         </StackPanel>
 
                         <!-- Quick Filter & Issue Count -->

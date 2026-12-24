@@ -88,7 +88,7 @@ The core engine handles loading, modifying, dynamic JSON patching, cover extract
 * **Description**: Takes an automated pre-write metadata backup snapshot via `MetadataBackupService`, unpacks the archive into a temporary folder, deserializes existing metadata or creates a new instance, applies edits (via lambda or dynamic JSON patch), serializes back to XML using cached `XmlSerializer`, compresses to `.tmp`, validates, and performs an atomic backup swap via `ArchiveSwapService`.
 
 #### `BulkEditMetadata` / `BulkEditMetadataAsync` / `BulkEditMetadataFromJson`
-* **Signature**: `public BulkEditReport BulkEditMetadata(string directoryPath, Action<ComicInfo> editAction, bool recursive = false)`
+* **Signature**: `public BulkEditReport BulkEditMetadata(string directoryPath, Action<ComicInfo> editAction, bool recursive = false, Func<string, bool>? fileFilter = null)`
 * **Signature**: `public Task<BulkEditReport> BulkEditMetadataAsync(string directoryPath, Action<ComicInfo> editAction, bool recursive = false, IProgress<BulkEditProgress>? progress = null, CancellationToken cancellationToken = default)`
 * **Signature**: `public BulkEditReport BulkEditMetadataFromJson(string directoryPath, string jsonPatch, bool recursive = false)`
 * **Description**: Executes metadata edits on all `.cbz`/`.cbr` archives in a directory using lazy `Directory.EnumerateFiles` streaming to minimize memory footprint. Reports real-time item-by-item progress and supports `CancellationToken` cancellation.
@@ -143,11 +143,14 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
 * **Namespace**: `InkTag.Core.Backup`
 * **Methods**:
   * `CreateBackup(string archivePath, string? originalXml, string operationType, string? batchJobId = null, string? sourceFileHash = null, string? coverDHash = null, string? matchedThumbnailUrl = null, double? matchConfidence = null, double? visualSimilarity = null, string? changeReason = null, List<MetadataDiffItem>? fieldDiffs = null)`: Writes a timestamped pre-write snapshot of `ComicInfo.xml` to `~/.local/share/InkTag/backups/` and appends a rich provenance record to `backups_manifest.json`.
-  * `RestoreBackup(string archivePath, string? backupId = null)`: Restores an archive's `ComicInfo.xml` from a specific `backupId`, or the most recent snapshot for that archive when `backupId` is null.
+  * `RestoreBackup(string archivePath, string? backupId = null)`: Restores an archive's `ComicInfo.xml` from a specific `backupId`, or the most recent snapshot for that archive when `backupId` is null. Saves the current state as a `RestoreUndo` snapshot first. Throws if the snapshot belongs to another comic.
+  * `GetRestoreTarget(string archivePath, string? backupId = null)`: Resolves the snapshot a restore would use, without changing anything.
+  * `RecordPathMove(string fromPath, string toPath)`: Logs a rename or conversion to `path_moves.jsonl` so earlier snapshots follow the file. Folded into the manifest on compaction.
+  * `MaxRetainedBackups` (1,000): Newest snapshots kept. Batches are never split.
   * `ListBackups(string? archivePath = null, int limit = 50)`: Returns snapshot history for one archive or the whole store.
   * `GetBackupEntry(string backupId)` / `GetBackupXml(string backupId)`: Fetch a single provenance record, or its raw snapshot XML.
   * `ListBatchJobs(int limit = 20)`: Lists recorded multi-file batch operations grouped by `BatchJobId`.
-  * `RestoreBatchJob(string batchJobId)`: Restores every archive in a batch to its pre-batch snapshot, continuing past individual failures (returns a `BatchRollbackReport` with the failure list). Not transactional — see [#21](https://github.com/aurora7795/InkTag/issues/21).
+  * `RestoreBatchJob(string batchJobId)`: Restores every archive in a batch to its pre-batch snapshot, or changes nothing and lists the failures in the `BatchRollbackReport`. An interrupted rollback is reverted from its journal, which is kept until every file is available.
 
 ### `PerceptualHashService.cs` (Perceptual Image Hashing & dHash)
 * **Namespace**: `InkTag.Core.Images`
@@ -183,7 +186,7 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
 * **Methods**:
   * `GenerateFilename(ComicInfo comic, string originalFilePath, string templatePattern, bool preserveScanInfo = false)`: Generates a sanitized, filesystem-safe filename using token replacement (`{Series}`, `#{Number:3}`, `{Year}`, `{Title}`, `{Publisher}`, `{Volume}`, `{ScanInfo}`).
   * `PreviewBatchRename(...)`: Generates batch rename previews with collision detection across the batch and against existing disk files.
-  * `RenameFile(...)`: Atomically moves the file to its new name.
+  * `RenameFile(...)`: Moves the file to its new name and records the move for `MetadataBackupService`.
   * `ExecuteBatchRename(...)`: Executes a validated rename batch and returns a `RenameBatchResult`.
 
 ### `BulkScrapeQueueService.cs` (Parallel Auto-Tag Queue Pipeline)
@@ -191,13 +194,23 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
 * **Methods**:
   * `CreateQueue(IEnumerable<string> filePaths)`: Parses filenames and parent directory hierarchies and initializes staged queue items with local cover extractions.
   * `ProcessQueueAsync(...)`: Executes streaming parallel cover hashing, smart series volume clustering, on-demand candidate thumbnail hashing for all matched issues, and volume lifespan confidence scoring.
-  * `ApplyMatchedMetadataAsync(...)`: Writes matched ComicVine metadata back to comic archives on disk with automated pre-write backup snapshotting.
+  * `RematchUnmatchedItemsWithSeriesAsync(queue, volumeId, seriesTitle, volumeStartYear, options, progress, ct)`: Re-evaluates all un-saved queue items that are currently unmatched, review-needed, errored, or candidate-less against a user-chosen ComicVine volume. Already matched items are left untouched.
+  * `RematchSelectedItemsWithSeriesAsync(items, volumeId, seriesTitle, volumeStartYear, options, progress, ct)`: Same per-item volume matching as the rematch pipeline, but applied to an explicit list of user-highlighted queue items regardless of their current status (only already-saved items are skipped). Used when a series chosen in the Series Search Wizard is applied to several selected rows at once — each row is matched to its own issue via parsed issue number and cover similarity ranking.
+  * Rematch pipeline invariants: the fetched volume issue list is shared across queue items solely as a cover-hash cache; ranking mutates candidates, so ranked lists and `MatchedCandidate` are cloned per item (`CloneSearchResult`) to keep each row's `MatchConfidence`/`VisualSimilarity` isolated. Items lacking a local cover hash get one extracted and hashed on demand before ranking.
+  * `ApplyMatchedMetadataAsync(...)`: Writes matched ComicVine metadata back to comic archives on disk with automated pre-write backup snapshotting. `Publisher`/`Imprint` (volume attributes) are only written when `BulkScrapeQueueItem.VolumeUserChosen` is true — automatic matches suppress them because publisher editions cannot be told apart by cover (see *Scraper Networking & Lifecycle*).
+
+### Match Scoring (`ComicVineProvider`)
+* `NormalizeIssueNumber(string?)`: Canonical issue number. Keeps signs, words and fractions (`-1`, `annual 1`, `0.5`).
+* `IssueNumbersMatch(wanted, candidateNumber, candidateSeries)`: Identity check; "Annual 1" also matches issue 1 of a volume titled "Annual".
+* `CalculateConfidence(...)`: A cover match can raise confidence but never lower it. A candidate with a different issue number is capped at 0.65 and, like one with an incompatible year, flagged `ContradictsQuery`, so its cover alone can't auto-select it.
 
 ### Scraper Networking & Lifecycle
 * **`InkTag.Core.Net.SharedHttpClient`**: A process-wide singleton `HttpClient` over a pooled `SocketsHttpHandler` (`PooledConnectionLifetime` 2 min, `AutomaticDecompression`). All outbound scraper and cover-thumbnail traffic flows through it — `RateLimitedHttpClient`, `MetadataScraperService`, and `BulkScrapeQueueService` never allocate their own client. Per-request time limits are enforced by callers with linked `CancellationTokenSource`s. Never disposed.
 * **`RateLimitedHttpClient`**: Serializes ComicVine API calls behind a global `SemaphoreSlim` with a ~1.05s minimum interval and exponential backoff on HTTP 420 / 429. Accepts an injected `HttpClient` for tests; otherwise uses `SharedHttpClient.Instance`.
 * **`ScraperCacheService`**: Debounced (2s) JSON disk cache for ComicVine responses at `~/.cache/InkTag/scraper_cache.json` (7-day TTL, newest 500 entries persisted). `IDisposable` — `Dispose()` flushes synchronously.
 * **`MetadataScraperService` / `ComicVineProvider`**: Both `IDisposable`. Disposal flushes the scraper cache to disk, which is required for one-shot processes (the CLI `scrape` command and the `search_external_metadata` / `scrape_comic_metadata` / `bulk_scrape_directory` MCP tools) that exit before the debounce timer fires. `BulkScrapeQueueService.ProcessQueueAsync` also flushes explicitly at completion.
+* **Volume publisher enrichment** (`ComicVineProvider.FillVolumePublisherAsync`): ComicVine's issue detail payload returns `publisher`/`imprint` as `null` — both live on the volume resource. `FetchComicMetadataAsync` therefore extracts `results.volume.id` from the issue payload and fetches `volume/4050-<id>/?field_list=id,name,publisher,imprint` (cache key `cv_volume_4050-<id>`), copying `publisher.name` → `ComicInfo.Publisher` and `imprint.name` → `ComicInfo.Imprint` only where still empty. The lookup fails soft (warning-logged): a volume error never aborts a metadata save, and cancellation propagates. Because the result is cached per volume, a batch of issues from one volume costs one extra API request.
+* **Publisher provenance gate** (`BulkScrapeQueueItem.VolumeUserChosen`): Publisher/Imprint describe a specific publisher edition, but different editions (e.g. original vs. German reprint) frequently share near-identical cover art, so perceptual/automatic ranking cannot safely identify the edition — a confident auto-match can land on the wrong volume. Enriched values are therefore only persisted when a human chose the volume: `VolumeUserChosen` is set by the Series Search Wizard adoption and manual candidate confirmation in the GUI and by `RematchUnmatchedItemsWithSeriesAsync` (always wizard-driven), reset by `ProcessQueueAsync` on every automatic (re-)match, and checked in `ApplyMatchedMetadataAsync` (nulled on the cached `FetchedMetadata` before merging). The fully automatic single-comic path `MetadataScraperService.AutoScrapeComicAsync` (CLI `scrape`, MCP auto-scrape) nulls the fields itself.
 
 ---
 
@@ -219,7 +232,7 @@ Full parameter specs live in [cli_mcp.md](cli_mcp.md). Summary:
 * **`get_comic_schema`**: Returns the JSON Schema for `ComicInfo`.
 * **`list_metadata_backups`** (`path`, `limit`) / **`get_backup_provenance`** (`backupId`): Backup history & forensic detail.
 * **`restore_comic_backup`** (`path`, `backupId`): Restores one archive's `ComicInfo.xml` from a snapshot.
-* **`list_batch_jobs`** (`limit`) / **`restore_batch_job`** (`batchJobId`): Multi-file batch history & rollback (best-effort per file).
+* **`list_batch_jobs`** (`limit`) / **`restore_batch_job`** (`batchJobId`): Multi-file batch history & all-or-nothing rollback.
 * **`check_komga_server`** (`serverUrl`, `apiKey`) / **`sync_komga_book_or_series`** (`path`, `storyArc`) / **`audit_komga_library`** (`libraryId`): Komga connectivity, targeted sync, and UNSUPPORTED/ERROR book audit.
 
 All mutating tools default to `dryRun = true` and are blocked entirely under `INKTAG_MCP_READ_ONLY`.

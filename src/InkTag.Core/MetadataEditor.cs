@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using InkTag.Core.Backup;
 using InkTag.Core.Exceptions;
 using InkTag.Core.Logging;
 using InkTag.Core.Parsing;
@@ -16,8 +18,19 @@ public class BulkEditReport
 {
     public int TotalFound { get; set; }
     public List<string> Successes { get; } = new();
+
+    [JsonIgnore]
     public List<(string Path, Exception Exception)> Failures { get; } = new();
+
+    /// <summary>JSON view of <see cref="Failures"/> (tuples and exceptions do not serialize usefully).</summary>
+    [JsonPropertyName("Failures")]
+    public IEnumerable<BulkEditFailure> FailureDetails => Failures.Select(f => new BulkEditFailure(f.Path, f.Exception.Message));
+
+    /// <summary>Batch job ID that rolls back every file this edit changed.</summary>
+    public string? BatchJobId { get; set; }
 }
+
+public record BulkEditFailure(string Path, string Error);
 
 public class PageRemovalResult
 {
@@ -71,9 +84,10 @@ public class MetadataEditor
     /// Bulk edits the metadata in all CBR and CBZ files within the specified directory.
     /// Uses lazy file enumeration to minimize memory allocations across large collections.
     /// </summary>
-    public BulkEditReport BulkEditMetadata(string directoryPath, Action<ComicInfo> editAction, bool recursive = false)
+    /// <param name="fileFilter">Optional predicate; files it rejects are skipped.</param>
+    public BulkEditReport BulkEditMetadata(string directoryPath, Action<ComicInfo> editAction, bool recursive = false, Func<string, bool>? fileFilter = null)
     {
-        var report = new BulkEditReport();
+        var report = new BulkEditReport { BatchJobId = MetadataBackupService.NewBatchJobId() };
 
         if (!Directory.Exists(directoryPath))
         {
@@ -84,7 +98,7 @@ public class MetadataEditor
 
         // Use EnumerateFiles for lazy streaming
         var comicFiles = Directory.EnumerateFiles(directoryPath, "*.*", searchOption)
-            .Where(IsSupportedComicFile)
+            .Where(f => IsSupportedComicFile(f) && (fileFilter == null || fileFilter(f)))
             .ToList();
 
         report.TotalFound = comicFiles.Count;
@@ -93,7 +107,7 @@ public class MetadataEditor
         {
             try
             {
-                EditMetadata(file, editAction);
+                EditMetadata(file, editAction, batchJobId: report.BatchJobId);
                 report.Successes.Add(file);
             }
             catch (Exception ex)
@@ -115,7 +129,7 @@ public class MetadataEditor
         IProgress<BulkEditProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var report = new BulkEditReport();
+        var report = new BulkEditReport { BatchJobId = MetadataBackupService.NewBatchJobId() };
 
         if (!Directory.Exists(directoryPath))
         {
@@ -137,7 +151,7 @@ public class MetadataEditor
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await EditMetadataAsync(file, editAction, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await EditMetadataAsync(file, editAction, batchJobId: report.BatchJobId, cancellationToken: cancellationToken).ConfigureAwait(false);
                 report.Successes.Add(file);
                 processedCount++;
                 progress?.Report(new BulkEditProgress(processedCount, report.TotalFound, file, true));
@@ -274,9 +288,9 @@ public class MetadataEditor
     /// <summary>
     /// Bulk edits comic files in a directory using a JSON patch object string.
     /// </summary>
-    public BulkEditReport BulkEditMetadataFromJson(string directoryPath, string jsonPatch, bool recursive = false)
+    public BulkEditReport BulkEditMetadataFromJson(string directoryPath, string jsonPatch, bool recursive = false, Func<string, bool>? fileFilter = null)
     {
-        return BulkEditMetadata(directoryPath, comic => ApplyJsonPatch(comic, jsonPatch), recursive);
+        return BulkEditMetadata(directoryPath, comic => ApplyJsonPatch(comic, jsonPatch), recursive, fileFilter);
     }
 
     /// <summary>
