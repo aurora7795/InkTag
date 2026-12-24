@@ -61,7 +61,7 @@ public class GuiViewModelBugFixTests
     public async Task SaveAll_WithOnlyInvalidRows_DoesNotAllowClosing()
     {
         using var vm = new MainWindowViewModel();
-        var comic = new ComicItemViewModel("/tmp/invalid.cbz", new ComicInfo { Series = "Batman", Year = 99 }) { IsDirty = true };
+        var comic = new ComicItemViewModel("/tmp/invalid.cbz", new ComicInfo { Series = "Batman", Year = 10000 }) { IsDirty = true };
         vm.Comics.Add(comic);
         Assert.True(comic.HasErrors);
 
