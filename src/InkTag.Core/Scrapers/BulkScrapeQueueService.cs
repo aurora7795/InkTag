@@ -52,6 +52,17 @@ public class BulkScrapeQueueItem
     public ComicInfo? FetchedMetadata { get; set; }
     public bool IsSelected { get; set; } = true;
 
+    /// <summary>
+    /// True when <see cref="MatchedCandidate"/> originates from a volume the user explicitly
+    /// chose (Series Search Wizard pick, "Rematch unmatched" against a chosen series, or a
+    /// manually confirmed match). Publisher/Imprint — which are volume attributes — are only
+    /// written on save for such items: automatic ranking cannot reliably distinguish publisher
+    /// editions because licensed reprints frequently share near-identical cover art, and a
+    /// confident-but-wrong volume would inject a confidently-wrong Publisher.
+    /// Resets to false whenever the automatic queue pipeline (re-)assigns a candidate.
+    /// </summary>
+    public bool VolumeUserChosen { get; set; }
+
     public double VisualSimilarity => MatchedCandidate?.VisualSimilarity ?? 0.0;
     public double MatchConfidence => MatchedCandidate?.MatchConfidence ?? 0.0;
 }
@@ -343,6 +354,7 @@ public class BulkScrapeQueueService
 
                                 item.Candidates = ranked;
                                 item.MatchedCandidate = top;
+                                item.VolumeUserChosen = false;
 
                                 string introLabel = item.DetectedIntroPage ? " (Page 2 Cover)" : "";
                                 if (top.VisualSimilarity >= options.VisualSimilarityThreshold || top.MatchConfidence >= options.ConfidenceThreshold)
@@ -415,6 +427,7 @@ public class BulkScrapeQueueService
 
                                 item.Candidates = ranked;
                                 item.MatchedCandidate = top;
+                                item.VolumeUserChosen = false;
 
                                 string introLabel = item.DetectedIntroPage ? " (Page 2 Cover)" : "";
                                 if (top.VisualSimilarity >= options.VisualSimilarityThreshold || top.MatchConfidence >= options.ConfidenceThreshold)
@@ -625,6 +638,9 @@ public class BulkScrapeQueueService
 
                     item.Candidates = ranked;
                     item.MatchedCandidate = top;
+                    // The volume was explicitly chosen by the user via the Series Search Wizard,
+                    // so its Publisher/Imprint are trustworthy for these rows.
+                    item.VolumeUserChosen = true;
 
                     if (top.MatchConfidence >= options.ConfidenceThreshold || (top.VisualSimilarity.HasValue && top.VisualSimilarity.Value >= options.VisualSimilarityThreshold))
                     {
@@ -647,6 +663,7 @@ public class BulkScrapeQueueService
                     item.Status = BulkScrapeItemStatus.Unmatched;
                     item.StatusMessage = $"No issue match found in series '{seriesTitle}'";
                     item.MatchedCandidate = null;
+                    item.VolumeUserChosen = false;
                     item.IsSelected = false;
                 }
             }
@@ -714,6 +731,16 @@ public class BulkScrapeQueueService
 
                 var fetched = item.FetchedMetadata ?? await _scraperService.FetchMetadataAsync(item.MatchedCandidate!.IssueId, ct);
                 item.FetchedMetadata = fetched;
+
+                // Provenance gate: Publisher/Imprint are volume attributes and may only be
+                // written when the user explicitly chose the volume (wizard pick / series
+                // rematch / manually confirmed match). Automatic ranking cannot tell
+                // publisher editions with near-identical covers apart — stay neutral then.
+                if (!item.VolumeUserChosen)
+                {
+                    fetched.Publisher = null;
+                    fetched.Imprint = null;
+                }
 
                 _metadataEditor.EditMetadata(
                     item.FilePath,

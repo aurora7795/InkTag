@@ -17,6 +17,23 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Scraper]: Publisher & Imprint from ComicVine Volume (provenance-gated)
+* **Branch / Commit:** `feat/scrape-publisher-imprint`
+* **Date Added:** 2026-12-22
+* **Target Subsystems:** `InkTag.Core` (`ComicVineProvider`, `BulkScrapeQueueService`, `MetadataScraperService`) via Bulk Auto-Tag, Series Search Wizard and CLI `scrape`
+* **Environment / OS:** Any (requires ComicVine API key)
+* **Goal:** Verify that Publisher (e.g. *Altraverse*) is written **only for explicitly chosen volumes** (wizard/manual) and that fully automatic matches leave Publisher/Imprint untouched.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Manual → Publisher written):** Load `InkTag_Data/Solo Leveling`, pick the altraverse volume via the wizard, Apply/Save. Expected: `unzip -p '<file>.cbz' ComicInfo.xml | grep Publisher` shows `<Publisher>Altraverse</Publisher>`.
+- [ ] **Step 2 (Auto → stays neutral):** Take a file with no Publisher, let the queue match it automatically (no wizard), Save without touching the row. Expected: Series/Number/Year are written, Publisher remains absent.
+- [ ] **Step 3 (Rematch cascade):** Wizard pick with "Rematch remaining unmatched" active, then Save all. Expected: every rematched row gets the chosen volume's Publisher.
+- [ ] **Step 4 (One-shot paths):** CLI `dotnet run --project src/InkTag.Cli/InkTag.Cli.csproj -- scrape "<some cbz>"`. Expected: automatic → no Publisher written; volume API call still only once per series per batch (cache).
+- [ ] **Step 5 (Soft failure):** Optionally interrupt network mid-batch (or ignore). Expected: save still succeeds; log may show `volume publisher/imprint lookup failed …`; Publisher simply stays empty.
+
+#### Tester Notes:
+- 
+
 ### [UI Review]: Grid Rename, Status Column, Distinct Icons, Accessible Names, De-duplicated Info
 * **Branch / Commit:** `feat/ui-review-quick-fixes`
 * **Date Added:** 2026-12-21

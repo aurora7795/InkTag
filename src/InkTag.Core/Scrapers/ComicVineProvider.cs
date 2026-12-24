@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using InkTag.Core.Logging;
 
 namespace InkTag.Core.Scrapers;
 
@@ -80,7 +81,91 @@ public class ComicVineProvider : IMetadataScraperProvider, IDisposable
             }
         }
 
-        return ParseIssueDetails(json);
+        var comic = ParseIssueDetails(json);
+
+        // ComicVine keeps publisher/imprint on the volume — the issue payload has them null.
+        string? volumeId = TryExtractVolumeId(json);
+        await FillVolumePublisherAsync(comic, volumeId, apiKey, ct);
+
+        return comic;
+    }
+
+    private static string? TryExtractVolumeId(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("results", out var res) &&
+                res.ValueKind == JsonValueKind.Object &&
+                res.TryGetProperty("volume", out var vol) && vol.ValueKind == JsonValueKind.Object &&
+                vol.TryGetProperty("id", out var idProp))
+            {
+                return idProp.ToString();
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Fills <see cref="ComicInfo.Publisher"/> / <see cref="ComicInfo.Imprint"/> from the issue's
+    /// VOLUME detail: ComicVine stores publisher and imprint on the volume, so the issue payload
+    /// almost always returns them as null. Fails soft — a publisher lookup error never blocks
+    /// metadata saving. The volume lookup is cached, so a whole batch of issues from one volume
+    /// costs a single extra API hit.
+    /// </summary>
+    private async Task FillVolumePublisherAsync(ComicInfo comic, string? volumeId, string apiKey, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(volumeId)) return;
+        if (!string.IsNullOrWhiteSpace(comic.Publisher) && !string.IsNullOrWhiteSpace(comic.Imprint)) return;
+
+        try
+        {
+            string normalizedId = volumeId.StartsWith("4050-") ? volumeId : $"4050-{volumeId}";
+            string cacheKey = $"cv_volume_{normalizedId}";
+
+            string? json = _cache?.Get(cacheKey, _cacheDuration);
+            if (string.IsNullOrEmpty(json))
+            {
+                string url = $"https://comicvine.gamespot.com/api/volume/{normalizedId}/?api_key={Uri.EscapeDataString(apiKey)}&format=json&field_list=id,name,publisher,imprint";
+                json = await _httpClient.GetStringAsync(url, ct);
+                if (IsValidSuccessPayload(json))
+                {
+                    _cache?.Set(cacheKey, json);
+                }
+            }
+
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("results", out var res) || res.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(comic.Publisher) &&
+                res.TryGetProperty("publisher", out var pubObj) && pubObj.ValueKind == JsonValueKind.Object &&
+                pubObj.TryGetProperty("name", out var pubName) && pubName.ValueKind == JsonValueKind.String)
+            {
+                comic.Publisher = pubName.GetString();
+            }
+
+            if (string.IsNullOrWhiteSpace(comic.Imprint) &&
+                res.TryGetProperty("imprint", out var impObj) && impObj.ValueKind == JsonValueKind.Object &&
+                impObj.TryGetProperty("name", out var impName) && impName.ValueKind == JsonValueKind.String)
+            {
+                comic.Imprint = impName.GetString();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning($"ComicVine volume publisher/imprint lookup failed for volume '{volumeId}': {ex.Message}");
+        }
     }
 
     public async Task<IEnumerable<SeriesSearchResult>> SearchSeriesAsync(string seriesTitle, string apiKey, CancellationToken ct = default)

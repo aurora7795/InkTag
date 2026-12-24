@@ -71,6 +71,8 @@ public partial class BulkScrapeQueueWindow : Window
             if (dialog.WasApplied && dialog.SelectedCandidate != null)
             {
                 itemVm.MatchedCandidate = dialog.SelectedCandidate;
+                // Explicit manual candidate confirmation: Publisher/Imprint allowed on save.
+                itemVm.Item.VolumeUserChosen = true;
                 itemVm.Status = BulkScrapeItemStatus.Matched;
                 itemVm.StatusMessage = $"Manually matched: {dialog.SelectedCandidate.SeriesTitle} #{dialog.SelectedCandidate.IssueNumber}";
                 itemVm.IsSelected = true;
@@ -306,6 +308,8 @@ public partial class BulkScrapeQueueWindow : Window
             if (dialog.WasApplied && dialog.SelectedCandidate != null)
             {
                 itemVm.MatchedCandidate = dialog.SelectedCandidate;
+                // Explicit manual candidate confirmation: Publisher/Imprint allowed on save.
+                itemVm.Item.VolumeUserChosen = true;
                 itemVm.Status = BulkScrapeItemStatus.Matched;
                 itemVm.StatusMessage = $"Manually matched: {dialog.SelectedCandidate.SeriesTitle} #{dialog.SelectedCandidate.IssueNumber}";
                 itemVm.IsSelected = true;
@@ -339,6 +343,8 @@ public partial class BulkScrapeQueueWindow : Window
             if (wizard.WasApplied && wizard.SelectedResult != null)
             {
                 itemVm.MatchedCandidate = wizard.SelectedResult;
+                // Explicit wizard pick: the volume's Publisher/Imprint may be written on save.
+                itemVm.Item.VolumeUserChosen = true;
                 itemVm.Status = BulkScrapeItemStatus.Matched;
                 itemVm.StatusMessage = $"Manually matched: {wizard.SelectedResult.SeriesTitle} #{wizard.SelectedResult.IssueNumber}";
                 itemVm.IsSelected = true;

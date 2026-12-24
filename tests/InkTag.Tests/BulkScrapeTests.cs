@@ -304,6 +304,101 @@ public class BulkScrapeTests
     }
 
     [Fact]
+    public async Task ApplyMatchedMetadataAsync_AutoMatchedItem_KeepsPublisherNeutral()
+    {
+        // Provenance gate: an automatic queue match cannot reliably identify the publisher
+        // edition (reprints share near-identical covers), so Publisher/Imprint must NOT be
+        // written — all other fields are applied as usual.
+        string cbz = CreateTestCbzWithCover("Solo Leveling - 04.cbz", title: "Original");
+
+        try
+        {
+            var mockProvider = new MockScraperProvider
+            {
+                FetchedMetadata = new ComicInfo
+                {
+                    Title = "Volume 4",
+                    Series = "Solo Leveling",
+                    Number = "4",
+                    Publisher = "Some Foreign Edition",
+                    Imprint = "Wrong Imprint"
+                }
+            };
+
+            var settingsService = new AppSettingsService();
+            settingsService.Settings.ComicVineApiKey = "mock_key";
+            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            var editor = new MetadataEditor();
+            var queueService = new BulkScrapeQueueService(scraperService, editor, settingsService);
+
+            var queue = queueService.CreateQueue(new[] { cbz });
+            queue[0].MatchedCandidate = new ComicSearchResult { IssueId = "4000-104", SeriesTitle = "Solo Leveling", IssueNumber = "4" };
+            queue[0].VolumeUserChosen = false;
+            queue[0].IsSelected = true;
+
+            int saved = await queueService.ApplyMatchedMetadataAsync(queue, ScrapeMergeMode.OverwriteAll);
+            Assert.Equal(1, saved);
+
+            var updated = editor.ReadMetadata(cbz);
+            Assert.True(string.IsNullOrWhiteSpace(updated.Publisher),
+                $"Automatic matches must not write Publisher, got '{updated.Publisher}'");
+            Assert.True(string.IsNullOrWhiteSpace(updated.Imprint),
+                $"Automatic matches must not write Imprint, got '{updated.Imprint}'");
+            Assert.Equal("Solo Leveling", updated.Series);
+        }
+        finally
+        {
+            if (File.Exists(cbz)) File.Delete(cbz);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyMatchedMetadataAsync_UserChosenVolume_WritesPublisher()
+    {
+        // Counterpart of the provenance gate: when the user explicitly picked the volume
+        // (wizard / rematch-with-chosen-series / manual confirmation), the volume's
+        // Publisher/Imprint are trustworthy and must be written.
+        string cbz = CreateTestCbzWithCover("Solo Leveling - 08.cbz", title: "Original");
+
+        try
+        {
+            var mockProvider = new MockScraperProvider
+            {
+                FetchedMetadata = new ComicInfo
+                {
+                    Title = "Band 8",
+                    Series = "Solo Leveling - Altaverse",
+                    Number = "8",
+                    Publisher = "Altraverse",
+                    Imprint = "Comic Extra"
+                }
+            };
+
+            var settingsService = new AppSettingsService();
+            settingsService.Settings.ComicVineApiKey = "mock_key";
+            var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            var editor = new MetadataEditor();
+            var queueService = new BulkScrapeQueueService(scraperService, editor, settingsService);
+
+            var queue = queueService.CreateQueue(new[] { cbz });
+            queue[0].MatchedCandidate = new ComicSearchResult { IssueId = "4000-108", SeriesTitle = "Solo Leveling - Altaverse", IssueNumber = "8" };
+            queue[0].VolumeUserChosen = true;
+            queue[0].IsSelected = true;
+
+            int saved = await queueService.ApplyMatchedMetadataAsync(queue, ScrapeMergeMode.OverwriteAll);
+            Assert.Equal(1, saved);
+
+            var updated = editor.ReadMetadata(cbz);
+            Assert.Equal("Altraverse", updated.Publisher);
+            Assert.Equal("Comic Extra", updated.Imprint);
+        }
+        finally
+        {
+            if (File.Exists(cbz)) File.Delete(cbz);
+        }
+    }
+
+    [Fact]
     public async Task ApplyMatchedMetadataAsync_WithRenameFiles_RenamesArchiveOnDisk()
     {
         string cbz = CreateTestCbzWithCover("old_ugly_saga_scan.cbz", title: "Chapter One");
@@ -536,5 +631,48 @@ public class BulkScrapeTests
         Assert.Null(item.LocalCoverBytes);
         Assert.NotNull(item.LocalThumbnailBytes);
         Assert.Equal(3, item.LocalThumbnailBytes.Length);
+    }
+
+    [Fact]
+    public async Task RematchUnmatchedItemsWithSeriesAsync_MarksUserChosenVolumeOnMatchedRows()
+    {
+        // Publisher provenance pin: a rematch always runs against a volume the user explicitly
+        // picked in the Series Search Wizard, so matched rows must carry VolumeUserChosen to
+        // open the save-time Publisher gate. If a future refactor of the rematch pipeline drops
+        // this flag, wizard-selected rows would silently lose their Publisher again.
+        string cbz1 = CreateTestCbzWithCover("Solo Leveling 001.cbz");
+
+        try
+        {
+            var mockProvider = new MockScraperProvider
+            {
+                VolumeIssues = new List<ComicSearchResult>
+                {
+                    new ComicSearchResult { IssueId = "alt-101", SeriesTitle = "Solo Leveling: Altaverse", IssueNumber = "001", IssueTitle = "Altaverse One" }
+                }
+            };
+
+            var settingsService = new AppSettingsService();
+            settingsService.Settings.ComicVineApiKey = "mock_key";
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
+
+            var queue = queueService.CreateQueue(new[] { cbz1 });
+            queue[0].Status = BulkScrapeItemStatus.Unmatched;
+            queue[0].MatchedCandidate = null;
+
+            var options = new BulkScrapeOptions { ConfidenceThreshold = 0.35 };
+
+            int matched = await queueService.RematchUnmatchedItemsWithSeriesAsync(
+                queue, "4050-99999", "Solo Leveling: Altaverse", 2023, options);
+
+            Assert.Equal(1, matched);
+            Assert.True(queue[0].VolumeUserChosen,
+                "Wizard-driven rematch must mark rows as user-chosen so the Publisher gate opens");
+        }
+        finally
+        {
+            if (File.Exists(cbz1)) File.Delete(cbz1);
+        }
     }
 }
