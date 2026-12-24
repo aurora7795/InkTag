@@ -380,6 +380,18 @@ public partial class MainWindow : Window
             if (wizard.WasApplied && wizard.SelectedResult != null)
             {
                 var model = targetItem.ToModel();
+
+                // Re-score the wizard result against this comic's own query: candidates fetched
+                // in the wizard are scored series-only (~50 %) until re-scored per target comic.
+                var rescoringQuery = new InkTag.Core.Scrapers.ComicSearchQuery
+                {
+                    Series = model.Series,
+                    IssueNumber = model.Number,
+                    Year = model.Year
+                };
+                wizard.SelectedResult.MatchConfidence = InkTag.Core.Scrapers.ComicVineProvider.CalculateConfidence(
+                    wizard.SelectedResult, rescoringQuery, targetItem.CoverHash != 0 ? targetItem.CoverHash : null);
+
                 if (wizard.RequestCompareDiff)
                 {
                     var matchWindow = new ScraperMatchWindow(model, new[] { wizard.SelectedResult }, targetItem.CoverImage, targetItem.CoverHash != 0 ? targetItem.CoverHash : null, targetItem.FilePath);

@@ -34,6 +34,61 @@ This file is the living ledger for tracking manual quality assurance activities,
 #### Tester Notes:
 - 
 
+### [Wizard/Confidence]: Anchor Row Rescoring + Honest Confidence Tooltip
+* **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
+* **Date Added:** 2026-12-22
+* **Target Subsystems:** `InkTag.Gui` (`BulkScrapeQueueWindow`, `MainWindow`, `BulkScrapeItemViewModel`)
+* **Environment / OS:** Any (requires ComicVine API key)
+* **Goal:** Verify wizard-picked matches on the anchor row show correct (high) Confidence instead of ~50 %, and that the tooltip now honestly shows what the scorer compared (especially the Year line).
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Anchor rescoring):** Load `InkTag_Data/Solo Leveling`, start the queue, open the wizard on row `08` (right-click → Series Search Wizard → pick the altraverse *Band 8* issue → Quick Apply). Expected: Confidence ≈ 90–100 % (not 50 %), status Matched. Same for row `07`.
+- [ ] **Step 2 (Tooltip truth):** Hover the Confidence cell of a healthy row. Expected: `✓ Series: 'Solo Leveling' (file: 'Solo Leveling')`, `✓ Issue: #8 (file: '8')`, `✓ Year: 2023 = candidate 2023`, `✓ Cover Visual Match: …`.
+- [ ] **Step 3 (Tooltip penalty visibility):** Find a row with a wrong year (e.g. an old mistagged file). Expected: tooltip line like `✗ Year: file 2022 vs candidate 2025 (SEVERE MISMATCH — confidence penalty applied)` — no more unconditional ✓.
+- [ ] **Step 4 (Main-window wizard):** Single comic in the main grid → Tools menu → Series Search Wizard → Quick Apply. Expected: Details panel / confidence badge shows the re-scored high confidence, and saving writes correct metadata.
+- [ ] **Step 5 (Regression):** Compare & Apply Fields path from the wizard still opens the diff dialog with the picked candidate.
+
+#### Tester Notes:
+- 
+
+### [Bulk Auto-Tag]: Rematch Score Integrity (Confidence / Cover Match per Row) + Multi-Row Scope
+* **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
+* **Date Added:** 2026-12-22
+* **Target Subsystems:** `InkTag.Core` (`BulkScrapeQueueService.RematchItemsWithSeriesCoreAsync`), `InkTag.Gui` (`BulkScrapeQueueWindow`, `SeriesSearchWizardWindow`)
+* **Environment / OS:** Any (requires ComicVine API key)
+* **Goal:** Verify rematch rows show their own per-row Confidence/Cover Match values again (previously all rows displayed the last-ranked item's scores, e.g. identical bogus 20 %), and that a multi-row wizard apply no longer re-tags the rest of the queue.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Reproduce old bug fixed):** Load `InkTag_Data/Attack on Titan`, run the queue, then highlight ~6 rows → right-click → **🧙 Series Search Wizard** → pick *Attack on Titan* (Carlsen "Band" volume) → Quick Apply. Expected: rows show **distinct, plausible** Confidence (mostly 95–100 %) and Cover Match values (e.g. Band 3/4 ≈ 98 %, Band 6 = 100 %) — not one identical value everywhere.
+- [ ] **Step 2 (Volume 1 really different):** Expected: the Band 1 row's Cover Match is genuinely low (~55 %) because that file's cover differs; its Confidence should still be high (issue + year text match).
+- [ ] **Step 3 (No queue-wide side effect):** With rows highlighted, the wizard must NOT show the "Rematch remaining unmatched comics in queue" checkbox, and after applying, rows of other series keep their previous status (no "Attack on Titan" candidates on e.g. Hadi Girl rows).
+- [ ] **Step 4 (Single-row flow unchanged):** Open the wizard on a single row (no multi-selection). Expected: checkbox visible again, checked by default, queue-wide rematch fires as before.
+- [ ] **Step 5 (Rematch without prior queue run):** Load a folder, do NOT click Start Queue, highlight several rows → wizard → apply. Expected: Cover Match badges/percentages are still computed (local cover hash generated on demand).
+
+#### Tester Notes:
+- 
+
+### [Bulk Auto-Tag]: Series Search Wizard Applies to All Highlighted Rows
+* **Branch / Commit:** `feat/bulk-wizard-multi-row-series-apply`
+* **Date Added:** 2026-12-22
+* **Target Subsystems:** `InkTag.Gui` (`BulkScrapeQueueWindow`, `SeriesSearchWizardWindow`, `BulkScrapeQueueViewModel`), `InkTag.Core` (`BulkScrapeQueueService.RematchSelectedItemsWithSeriesAsync`)
+* **Environment / OS:** Any (requires ComicVine API key)
+* **Goal:** Verify the Series Search Wizard now updates every highlighted queue row instead of only one.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Setup):** Open the folder with the Solo Leveling files (e.g. `InkTag_Data/Solo Leveling`) via **Bulk Auto-Tag** and start the queue so all rows are loaded.
+- [ ] **Step 2 (Multi-select):** Highlight several rows of the same series (Ctrl/Shift click). Right-click → **🧙 Series Search Wizard...**
+* Expected: the wizard's step 2 header shows a green hint like "⚡ N queue rows selected — this series will be applied to all of them, each matched to its own issue."
+- [ ] **Step 3 (Apply):** Search the series, choose the volume (e.g. *Solo Leveling: Altaverse*), pick the issue that matches the highlighted anchor row, click **⚡ Quick Apply All**.
+* Expected: the anchor row shows `Matched` with the picked issue; all other highlighted rows get re-evaluated against the same volume and each shows its own issue number (status bar: "Series '…' applied: X of Y selected row(s) matched.").
+- [ ] **Step 4 (Per-issue correctness):** Spot-check 2–3 rows (e.g. file `#3` matched to issue #3, not #1). Rows without a parsable issue number may land in **Review Needed** — verify their candidate list comes from the chosen volume.
+- [ ] **Step 5 (Saved rows untouched):** With at least one already **Saved** row still highlighted, repeat the wizard. Expected: the Saved row keeps its old metadata (status bar counts it as skipped/not eligible).
+- [ ] **Step 6 (Regression — single row):** Open the wizard on a single (un-highlighted) row. Expected: no green banner, behavior identical to before (only that row updated; "Rematch remaining unmatched" checkbox unchanged).
+- [ ] **Step 7 (Write):** Click **💾 Apply Matched to Comic Archives** and verify the written `ComicInfo.xml` of several files contains the chosen volume's series title and the correct per-file issue numbers.
+
+#### Tester Notes:
+- 
+
 ### [UI Review]: Grid Rename, Status Column, Distinct Icons, Accessible Names, De-duplicated Info
 * **Branch / Commit:** `feat/ui-review-quick-fixes`
 * **Date Added:** 2026-12-21

@@ -336,12 +336,30 @@ public partial class BulkScrapeQueueWindow : Window
                 return;
             }
 
+            // Capture the full multi-selection up-front: when the user highlights several rows
+            // (e.g. all "Solo Leveling" volumes) the chosen series should be applied to all of them,
+            // not only to the row the context menu was opened on.
+            var highlightedRows = QueueDataGrid.SelectedItems?.OfType<BulkScrapeItemViewModel>().ToList()
+                                  ?? new List<BulkScrapeItemViewModel>();
+            if (!highlightedRows.Contains(itemVm))
+            {
+                highlightedRows.Add(itemVm);
+            }
+
             string initialQuery = !string.IsNullOrWhiteSpace(itemVm.ParsedSeries) ? itemVm.ParsedSeries : (itemVm.Item.ExistingComic?.Series ?? "");
-            var wizard = new SeriesSearchWizardWindow(initialQuery, itemVm.Item.LocalCoverHash != 0 ? itemVm.Item.LocalCoverHash : null, itemVm.FilePath, isBulkQueueMode: true);
+            var wizard = new SeriesSearchWizardWindow(initialQuery, itemVm.Item.LocalCoverHash != 0 ? itemVm.Item.LocalCoverHash : null, itemVm.FilePath, isBulkQueueMode: true, bulkSelectionCount: highlightedRows.Count);
             await wizard.ShowDialog(this);
 
             if (wizard.WasApplied && wizard.SelectedResult != null)
             {
+                // The wizard scores its candidates against the series-level query only (no issue
+                // number), so the picked result carries a low, context-free MatchConfidence (~50 %).
+                // Re-score it against THIS row's parsed query + local cover so the Confidence column
+                // reflects the real issue match and cover similarity, exactly like ScraperMatchWindow does.
+                var anchorHash = itemVm.Item.LocalCoverHash != 0 ? itemVm.Item.LocalCoverHash : (ulong?)null;
+                wizard.SelectedResult.MatchConfidence = InkTag.Core.Scrapers.ComicVineProvider.CalculateConfidence(
+                    wizard.SelectedResult, itemVm.Item.ParsedQuery, anchorHash);
+
                 itemVm.MatchedCandidate = wizard.SelectedResult;
                 // Explicit wizard pick: the volume's Publisher/Imprint may be written on save.
                 itemVm.Item.VolumeUserChosen = true;
@@ -353,7 +371,17 @@ public partial class BulkScrapeQueueWindow : Window
                 {
                     vm.UpdateCounts();
 
-                    if (wizard.ApplySeriesToRemainingUnmatched && wizard.ChosenSeries != null)
+                    // Apply the chosen series to the remaining highlighted rows: each one is matched
+                    // to its own issue within the series (parsed issue number + cover similarity).
+                    var otherRows = highlightedRows.Where(r => r != itemVm).ToList();
+                    if (otherRows.Count > 0 && wizard.ChosenSeries != null)
+                    {
+                        await vm.RematchSelectedItemsWithSeriesAsync(wizard.ChosenSeries, otherRows);
+                    }
+
+                    // The queue-wide rematch checkbox only applies to the single-row flow. With an
+                    // explicit multi-row selection the selection IS the scope — never touch other rows.
+                    if (otherRows.Count == 0 && wizard.ApplySeriesToRemainingUnmatched && wizard.ChosenSeries != null)
                     {
                         _ = vm.RematchUnmatchedWithSeriesAsync(wizard.ChosenSeries);
                     }

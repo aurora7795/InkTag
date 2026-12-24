@@ -538,6 +538,40 @@ public class BulkScrapeQueueService
             .Where(i => i.Status != BulkScrapeItemStatus.Saved && (i.Status == BulkScrapeItemStatus.Unmatched || i.Status == BulkScrapeItemStatus.LowConfidence || i.Status == BulkScrapeItemStatus.Error || i.MatchedCandidate == null))
             .ToList();
 
+        return await RematchItemsWithSeriesCoreAsync(targetList, volumeId, seriesTitle, volumeStartYear, options, progress, ct);
+    }
+
+    /// <summary>
+    /// Re-evaluates and matches an explicit list of user-chosen queue items against a series volume,
+    /// regardless of their current status (only already-saved items are skipped).
+    /// Used when a series is applied to multiple highlighted rows at once.
+    /// </summary>
+    public async Task<int> RematchSelectedItemsWithSeriesAsync(
+        IEnumerable<BulkScrapeQueueItem> items,
+        string volumeId,
+        string seriesTitle,
+        int? volumeStartYear,
+        BulkScrapeOptions options,
+        IProgress<BulkScrapeProgressReport>? progress = null,
+        CancellationToken ct = default)
+    {
+        var targetList = items
+            .Where(i => i.Status != BulkScrapeItemStatus.Saved)
+            .Distinct()
+            .ToList();
+
+        return await RematchItemsWithSeriesCoreAsync(targetList, volumeId, seriesTitle, volumeStartYear, options, progress, ct);
+    }
+
+    private async Task<int> RematchItemsWithSeriesCoreAsync(
+        IList<BulkScrapeQueueItem> targetList,
+        string volumeId,
+        string seriesTitle,
+        int? volumeStartYear,
+        BulkScrapeOptions options,
+        IProgress<BulkScrapeProgressReport>? progress,
+        CancellationToken ct)
+    {
         if (targetList.Count == 0) return 0;
 
         AppLogger.LogInfo($"[BulkScrape] Rematching {targetList.Count} items against chosen series '{seriesTitle}' (Volume {volumeId})...");
@@ -561,10 +595,37 @@ public class BulkScrapeQueueService
 
             item.Status = BulkScrapeItemStatus.ComparingVisuals;
             item.StatusMessage = $"Rematching against '{seriesTitle}'...";
-            ReportProgress(progress, queueList, i + 1, item, item.StatusMessage);
+            ReportProgress(progress, targetList, i + 1, item, item.StatusMessage);
 
             try
             {
+                // Ensure the item has a local cover hash even when the main queue pipeline
+                // (ProcessQueueAsync) never ran for it — otherwise visual confirmation is silently lost.
+                if (item.LocalCoverHash == 0)
+                {
+                    try
+                    {
+                        var coverBytes = _metadataEditor.ExtractCoverImageBytes(item.FilePath);
+                        if (coverBytes != null && coverBytes.Length > 0)
+                        {
+                            ulong coverHash = PerceptualHashService.ComputeDHash(coverBytes);
+                            if (coverHash != 0)
+                            {
+                                item.LocalCoverHash = coverHash;
+                                item.LocalCoverBytes ??= coverBytes;
+                                item.LocalThumbnailBytes ??= PerceptualHashService.CreateThumbnail(coverBytes);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.LogWarning($"[BulkScrape] Rematch cover extraction failed for '{item.Filename}': {ex.Message}");
+                    }
+                }
+
+                // The shared volume issue objects act as a cover-hash cache across queue items.
+                // Scoring mutates them, so the ranked results must be cloned per item — otherwise a
+                // later item's ranking clobbers MatchConfidence/VisualSimilarity on rows already matched.
                 var candidatePool = volumeIssues.ToList();
 
                 // If specific issue number is needed and not present in initial 100, fetch specifically
@@ -602,7 +663,9 @@ public class BulkScrapeQueueService
                     }
                 }
 
-                var ranked = RankCandidatesAgainstLocalItem(item, candidatePool, options);
+                var ranked = RankCandidatesAgainstLocalItem(item, candidatePool, options)
+                    .Select(CloneSearchResult)
+                    .ToList();
                 if (ranked.Count > 0)
                 {
                     var top = ranked[0];
@@ -615,7 +678,9 @@ public class BulkScrapeQueueService
                             ulong page1Hash = PerceptualHashService.ComputeDHash(page1Bytes);
                             if (page1Hash != 0)
                             {
-                                var p1Ranked = RankCandidatesWithHash(item, candidatePool, page1Hash, options);
+                                var p1Ranked = RankCandidatesWithHash(item, candidatePool, page1Hash, options)
+                                    .Select(CloneSearchResult)
+                                    .ToList();
                                 if (p1Ranked.Count > 0)
                                 {
                                     var topP1 = p1Ranked[0];
@@ -675,7 +740,7 @@ public class BulkScrapeQueueService
                 item.IsSelected = false;
             }
 
-            ReportProgress(progress, queueList, i + 1, item, item.StatusMessage);
+            ReportProgress(progress, targetList, i + 1, item, item.StatusMessage);
 
             if (options.DiscardCoverBytesAfterHash)
             {
