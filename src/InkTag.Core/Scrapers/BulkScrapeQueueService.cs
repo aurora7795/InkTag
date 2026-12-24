@@ -47,7 +47,16 @@ public class BulkScrapeQueueItem
     public string StatusMessage { get; set; } = "Ready";
     public string? ErrorMessage { get; set; }
     
-    public ComicSearchResult? MatchedCandidate { get; set; }
+    private ComicSearchResult? _matchedCandidate;
+    public ComicSearchResult? MatchedCandidate
+    {
+        get => _matchedCandidate;
+        set
+        {
+            _matchedCandidate = value;
+            FetchedMetadata = null; // Belongs to the previous match
+        }
+    }
     public List<ComicSearchResult> Candidates { get; set; } = new();
     public ComicInfo? FetchedMetadata { get; set; }
     public bool IsSelected { get; set; } = true;

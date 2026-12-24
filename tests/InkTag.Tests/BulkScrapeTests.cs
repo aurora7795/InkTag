@@ -900,4 +900,37 @@ public class BulkScrapeTests
             if (File.Exists(cbz1)) File.Delete(cbz1);
         }
     }
+
+    [Fact]
+    public async Task ApplyMatchedMetadataAsync_AfterFailedSaveAndRematch_WritesNewIssue()
+    {
+        string cbz = CreateTestCbzWithCover($"Rematch {Guid.NewGuid():N}.cbz");
+        string hidden = cbz + ".hidden";
+        try
+        {
+            var mockProvider = new MockScraperProvider { FetchedMetadata = new ComicInfo { Title = "Old Issue" } };
+            var settingsService = new AppSettingsService();
+            settingsService.Settings.ComicVineApiKey = "mock_key";
+            using var scraperService = new MetadataScraperService(settingsService, mockProvider);
+            var queueService = new BulkScrapeQueueService(scraperService, null, settingsService);
+            var queue = queueService.CreateQueue(new[] { cbz });
+            queue[0].MatchedCandidate = new ComicSearchResult { IssueId = "old" };
+
+            // Metadata is fetched, then the write fails because the file is gone
+            File.Move(cbz, hidden);
+            Assert.Equal(0, await queueService.ApplyMatchedMetadataAsync(queue, ScrapeMergeMode.OverwriteAll));
+            File.Move(hidden, cbz);
+
+            mockProvider.FetchedMetadata = new ComicInfo { Title = "New Issue" };
+            queue[0].MatchedCandidate = new ComicSearchResult { IssueId = "new" };
+            Assert.Equal(1, await queueService.ApplyMatchedMetadataAsync(queue, ScrapeMergeMode.OverwriteAll));
+
+            Assert.Equal("New Issue", new MetadataEditor().ReadMetadata(cbz).Title);
+        }
+        finally
+        {
+            if (File.Exists(cbz)) File.Delete(cbz);
+            if (File.Exists(hidden)) File.Delete(hidden);
+        }
+    }
 }
