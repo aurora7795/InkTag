@@ -15,6 +15,8 @@ This page details the testing strategy and validation checklists for verifying t
     * Batch rollback (`RestoreBatchJob`) restoring the files modified in a multi-file batch.
     * Forensic provenance extraction (source SHA-256, cover dHash, matched thumbnail URL, diffs).
     * Snapshot retention management and manifest serialization.
+  * **`DataSafetyRegressionTests`**: Unknown-field and legacy-tag preservation, rollback after renames and conversions, batch retention, restore ownership and undo, journal recovery, same-volume staging, and MCP cover-export and symlink sandboxing.
+  * **`MatchingRegressionTests`**: Bulk volume choice, confidence ordering, issue number identity, and publisher lookup.
   * **`KomgaClientTests`**:
     * REST API authentication and connectivity verification against self-hosted Komga servers.
     * Series and book cache analysis, story arc to collections synchronization, and Docker/NAS path translation.

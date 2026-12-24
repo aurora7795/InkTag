@@ -11,6 +11,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **CI Workflow**: Added `.github/workflows/ci.yml` to build `InkTag.slnx` and run the unit tests on Ubuntu, Windows, and macOS for every push to `main` and every pull request, so platform-specific test failures surface before a release tag is pushed.
+- **Batch IDs for Directory Updates**: Directory-wide metadata updates (CLI `update`, MCP `update_comic_metadata`) now run as a batch and return a `BatchJobId`, so they can be rolled back in one go.
+- **Publisher Scraping**: ComicVine issue records have no publisher, so it is now read from the issue's volume (one cached request per volume). A failed lookup leaves the field empty and doesn't fail the match.
+
+### Changed
+- **Backup Retention**: The 1,000-snapshot limit no longer splits a batch. Older snapshots stay while any snapshot from the same batch is within the limit.
+- **Restores Are Undoable**: `RestoreBackup` snapshots the current state first (`RestoreUndo`). A restore without an ID ignores those undo points, so repeating it is harmless.
+- **Issue Number Matching**: Signs, words and fractions are now significant: `-1`, `Annual 1` and `½` no longer match issue `1`. `Annual 1` still matches issue 1 of a volume titled "Annual".
+
+### Fixed
+- **Unsaved Edits Lost on Close**: Choosing Save when closing no longer discards edits if the CBR prompt is declined, the save is cancelled, or rows fail validation. The window stays open instead.
+- **Unknown ComicInfo Fields Deleted on Save**: Elements InkTag doesn't model (e.g. `Translator`, `GTIN`, `StoryArcNumber`) are now preserved by every write.
+- **Rollback After Conversion or Rename**: Backups follow archives that InkTag renames or converts from CBR to CBZ. Previously one such file blocked its whole batch from rolling back.
+- **Crash-Safe Archive Swaps**: Replacement archives are staged beside the comic and renamed into place, rather than copied from the system temp folder. An interruption can no longer leave a partial comic on another drive or network share.
+- **Legacy Tags Lost**: ComicBookInfo tags in a zip comment now survive page removal, edits to comics that also have `ComicInfo.xml`, and backup restores.
+- **Restoring Untagged Comics**: Restoring a comic that had no metadata removes `ComicInfo.xml` instead of leaving an empty one.
+- **Rollback Recovery on Unmounted Drives**: An interrupted rollback keeps its recovery journal until every file is accounted for.
+- **Bulk Auto-Tag Picking Lookalike Series**: Bulk matching now ranks volumes like single-file search, so "Batman" no longer resolves to a newer "Batman Beyond".
+- **Cover Match Scoring**: A similar cover can no longer auto-apply the wrong issue number or an incompatible year, and a good cover match never lowers confidence.
+- **MCP Bulk Failures**: Failed files are reported with their path and error instead of `{}`. The CLI also lists them.
+- **MCP Cover Images**: `extract_cover_image` returns a real MCP image block instead of base64 inside text.
+- **Case-Only Rename Collisions**: On case-sensitive filesystems, a colliding rename no longer leaves the file under a temporary name.
+
+### Security
+- **MCP Cover Export Could Overwrite Files**: `extract_cover_image` now refuses existing files, non-image extensions and pages that aren't images. Previously a crafted comic could replace any file inside the allowed roots.
+- **MCP Sandbox Symlink Bypass**: Symlinked parent directories are now resolved before the allowed-roots check, and directory tools skip files that resolve outside the roots.
+- **Restore From Another Comic's Backup**: A snapshot can only be restored to the comic it came from.
 
 ---
 

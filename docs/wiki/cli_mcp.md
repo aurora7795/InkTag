@@ -60,8 +60,9 @@ Extracts the front cover (or a specific page) from a comic archive for multimoda
 - **Parameters**:
   - `path` (string, required): Path to comic archive (.cbz / .cbr).
   - `pageIndex` (integer, optional): 0-based page index to extract (default `0` / cover).
-  - `outputPath` (string, optional): Destination file path.
-  - `returnBase64` (boolean, optional): Returns base64 encoded image data.
+  - `outputPath` (string, optional): Destination path. Must be a new file with an image extension; existing files are never overwritten.
+  - `returnBase64` (boolean, optional): Returns the page as an MCP image content block.
+- Pages are identified by file signature, so an entry that is only named like an image is rejected.
 
 #### 4. `bulk_scrape_directory`
 Queues and executes a bulk auto-tag on a directory of comic files using smart series volume clustering and perceptual cover visual matching (dHash).
@@ -118,7 +119,8 @@ Lists all historical pre-write metadata backups stored for a specific comic arch
 Rolls back a comic archive's `ComicInfo.xml` to a previous snapshot from the local backup store.
 - **Parameters**:
   - `path` (string, required): Path to the comic archive to restore.
-  - `backupId` (string, optional): Specific backup snapshot ID. Defaults to the most recent snapshot for this archive.
+  - `backupId` (string, optional): Specific backup snapshot ID. Defaults to the most recent snapshot for this archive, ignoring undo points. Must belong to this archive.
+- The replaced state is saved as a `RestoreUndo` snapshot, which can be restored by ID.
 
 #### 12. `list_batch_jobs`
 Lists recorded multi-file batch operations (such as bulk auto-tags or directory updates) available for rollback.
@@ -126,7 +128,7 @@ Lists recorded multi-file batch operations (such as bulk auto-tags or directory 
   - `limit` (integer, optional): Maximum number of batch records to return (default `20`).
 
 #### 13. `restore_batch_job`
-Restores every comic archive modified in a multi-file batch job to its pre-batch `ComicInfo.xml` snapshot, continuing past individual failures. Returns a report with the restored files and any failures. **Not transactional** — a mid-run failure can leave the batch partially restored ([#21](https://github.com/aurora7795/InkTag/issues/21)).
+Restores every comic archive modified in a multi-file batch job to its pre-batch `ComicInfo.xml` snapshot, all-or-nothing. Files InkTag has since renamed or converted from CBR are followed. If any file is missing, nothing is changed and the report says which.
 - **Parameters**:
   - `batchJobId` (string, required): Unique batch job identifier (e.g. `batch_20260822_123456_a4f910`).
 
@@ -176,5 +178,8 @@ All mutating MCP tools — `update_comic_metadata`, `rename_comic_files`, `scrap
 ### 3. Automated Pre-Write Disaster Recovery Backups
 Whenever a mutation occurs (`dryRun = false`), `MetadataBackupService` automatically takes an atomic snapshot of the pre-write `ComicInfo.xml`, computes source SHA-256 and cover dHash fingerprints, and records the change in `~/.local/share/InkTag/backups/manifest.json`.
 
-### 4. Protocol Stream Isolation
+### 4. Path Sandboxing
+Paths are checked against `INKTAG_ALLOWED_ROOT_PATHS` after every symlink in them is resolved, including parent directories. Directory tools skip files that resolve outside the roots.
+
+### 5. Protocol Stream Isolation
 The stdio transport uses **stdout** exclusively for framed JSON-RPC messages. All diagnostic output is routed to **stderr**: `AppLogger` writes to `Console.Error`, and the host logging pipeline is configured with `LogToStandardErrorThreshold = LogLevel.Trace` in `Program.cs`. No log line, banner, or startup message is ever written to stdout, so diagnostic output cannot corrupt the protocol stream.

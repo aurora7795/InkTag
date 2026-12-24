@@ -16,8 +16,6 @@ The solution comprises a domain library (`InkTag.Core`), an AI-agent-friendly CL
 * **🧙 Interactive Series Search Wizard:** 2-step wizard workflow to search series volumes by title, publisher, and year, browse issues in natural numerical order (`#1, #2... #10, #11`), and 1-click apply metadata.
 * **🎯 Year-Weighted Matching & Volume-First Resolution:** Publication year alignment heavily influences candidate ranking with severe cross-decade penalties (`-40%`) to eliminate false volume matches.
 * **🤖 AI Agent Native & Official MCP SDK:** Built-in Model Context Protocol server (`InkTag.Mcp`) using the official **`ModelContextProtocol` C# SDK** (`v2.2.0`) over `stdio`, exposing automated scraping, visual similarity metrics, schema validation, dynamic JSON patching, and bulk renaming to AI assistants (Claude Desktop, Cursor, Antigravity).
-* **🖥️ Cross-Platform MenuBar & NativeMenu:** Full `File`, `Edit`, `View`, `Tools`, and `Help` navigation with hotkeys (`Ctrl+O`, `Ctrl+S`, `Ctrl+M`, `F5`, `Ctrl+Q`) and native macOS screen top MenuBar integration.
-* **🤖 AI Agent Native & Official MCP SDK:** Built-in Model Context Protocol server (`InkTag.Mcp`) using the official **`ModelContextProtocol` C# SDK** (`v2.1.0`) over `stdio`, exposing automated scraping, visual similarity metrics, schema validation, dynamic JSON patching, and bulk renaming to AI assistants (Claude Desktop, Cursor, Antigravity).
 * **🖥️ Cross-Platform MenuBar & NativeMenu:** Full `File`, `Edit`, `View`, `Tools`, and `Help` navigation with hotkeys (`Ctrl+O`, `Ctrl+S`, `Ctrl+A`, `Ctrl+,`, `F5`, `Ctrl+Q`) and native macOS top-of-screen MenuBar integration.
 * **⚡ Velopack Auto-Updater & Fallback:** Seamless auto-updates via Velopack with GitHub Releases API polling fallback for portable builds (Linux AppImages / macOS DMGs).
 * **🛡️ Archive Security & Atomic Swapping:** Strict ZipSlip defense, path containment validation, and atomic archive repacking with automatic `.bak` safety rollbacks.
@@ -174,7 +172,7 @@ Add the configuration block below to your AI client (**Claude Desktop**, **Claud
 | :--- | :--- | :--- |
 | **`read_comic_metadata`** | `path` | Extracts full metadata (`ComicInfo.xml` & legacy CBI) as clean JSON. |
 | **`update_comic_metadata`** | `path`, `patch`, `dryRun`, `recursive` | Applies JSON metadata patches (defaults to `dryRun: true`). |
-| **`extract_cover_image`** | `path`, `pageIndex`, `outputPath`, `returnBase64` | Extracts the cover or a specific page (supports base64 image return for LLM vision models). |
+| **`extract_cover_image`** | `path`, `pageIndex`, `outputPath`, `returnBase64` | Extracts the cover or a specific page. `returnBase64` returns an MCP image block for vision models. `outputPath` must be a new file with an image extension; existing files are never overwritten. |
 | **`remove_comic_page`** | `path`, `pageIndex`, `dryRun` | Removes a page (e.g. a provider/scanner intro page) and repacks the archive (defaults to `dryRun: true`). |
 | **`scan_comics`** | `directory`, `missingFields`, `recursive`, `onlyUntagged` | Audits libraries for unorganized, untagged, or incomplete archives. |
 | **`search_external_metadata`** | `series`, `issueNumber`, `year`, `apiKey` | Searches ComicVine volumes and issues with thumbnail URLs and confidence scores. |
@@ -182,9 +180,9 @@ Add the configuration block below to your AI client (**Claude Desktop**, **Claud
 | **`bulk_scrape_directory`** | `directory`, `mode`, `detectIntroPage`, `stripIntroPages`, `dryRun`, `recursive`, `apiKey` | Parallel identification queue with cover visual hashing and batch auto-tagging (defaults to `dryRun: true`). |
 | **`rename_comic_files`** | `path`, `template`, `preserveScanInfo`, `dryRun`, `recursive` | Standardizes file names using configurable naming templates (defaults to `dryRun: true`). |
 | **`list_metadata_backups`** | `path`, `limit` | Lists automated pre-write metadata backup snapshots for comic archives. |
-| **`restore_comic_backup`** | `path`, `backupId` | Restores a comic archive's `ComicInfo.xml` metadata from a previous backup snapshot. |
+| **`restore_comic_backup`** | `path`, `backupId` | Restores a comic archive's `ComicInfo.xml` metadata from one of its own snapshots. The replaced state is snapshotted first, so a restore can be undone. |
 | **`list_batch_jobs`** | `limit` | Lists recent multi-file batch jobs with total backup counts and affected files. |
-| **`restore_batch_job`** | `batchJobId` | Rolls back every comic archive modified in a multi-file batch job to its pre-batch snapshot (best-effort, per file; see [#21](https://github.com/aurora7795/InkTag/issues/21)). |
+| **`restore_batch_job`** | `batchJobId` | Rolls back every comic archive modified in a multi-file batch job to its pre-batch snapshot, all-or-nothing. Follows files InkTag has since renamed or converted. |
 | **`get_backup_provenance`** | `backupId` | Retrieves deep forensic provenance (SHA-256 hash, cover dHash, thumbnail URL, diffs). |
 | **`check_komga_server`** | `serverUrl`, `apiKey` | Tests connectivity and authentication and lists the library roots on your Komga server. |
 | **`sync_komga_book_or_series`** | `path`, `storyArc` | Performs targeted sub-second Komga cache invalidation and Collection synchronization. |
