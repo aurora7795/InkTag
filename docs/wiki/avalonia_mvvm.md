@@ -81,7 +81,8 @@ The desktop client follows the standard MVVM design pattern:
   * `SaveAllCommand`: Asynchronously writes all `IsDirty` items to disk using atomic repackaging.
   * `BulkApplyCommand`: Iterates selected grid items and applies sidebar-checked metadata fields.
   * `FindReplaceCommand`: Executes search-and-replace strings across target columns.
-  * `RefreshGridCommand`: Re-scans active directory (`F5`).
+  * `RefreshGridCommand`: Re-scans active directory (`F5`). Asks first when rows have unsaved edits (see `ConfirmCanReloadAsync`).
+  * `ConfirmCanReloadAsync(action)` / `ConfirmUnsavedChangesRequested`: Guard for every action that reloads the grid from disk (Refresh, Open Folder, Bulk Auto-Tag, batch rollback). With unsaved edits the view shows `PromptWindow` and the handler returns an `UnsavedChangesChoice` (`Save`, `Discard`, `Cancel`). Save proceeds only if every edit saved (`CanCloseAfterSave`); Cancel, or no handler attached, aborts and leaves the grid untouched. No prompt when nothing is unsaved.
   * `ToggleInspectorCommand`: Toggles visibility of the right-hand details/bulk inspector sidebar (`IsInspectorVisible`).
   * `ScrapeMetadataCommand`: Initiates ComicVine matching for selected items.
   * `SeriesSearchWizardCommand`: Opens interactive Series Search Wizard.

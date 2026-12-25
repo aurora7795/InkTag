@@ -17,6 +17,26 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Unsaved Edits]: Prompt Before Reloading the Library
+* **Branch / Commit:** `claude/project-thread-af2pa9`
+* **Date Added:** 2026-12-25
+* **Target Subsystems:** `InkTag.Gui` (`MainWindow`, `MainWindowViewModel`, `PromptWindow`)
+* **Environment / OS:** Any. Use a folder of comic copies.
+* **Goal:** Verify every reload path asks before discarding unsaved edits (#71).
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Refresh, Cancel):** Open a folder, edit a Title (row shows `MODIFIED`), press F5, choose Cancel. Expected: the prompt says "before refreshing the grid"; the grid and your edit are untouched.
+- [ ] **Step 2 (Refresh, Discard):** Press F5 again, choose Discard. Expected: the grid reloads and the edit is gone.
+- [ ] **Step 3 (Refresh, Save):** Edit a Title, press F5, choose Save. Expected: it saves, then reloads showing the new title.
+- [ ] **Step 4 (Open Folder):** Edit a row, use Open Folder and pick a folder. Expected: prompt first; Cancel keeps the current library open and the edit in place.
+- [ ] **Step 5 (Bulk Auto-Tag):** Edit a row, click Bulk Auto-Tag. Expected: prompt appears before the queue window opens; Cancel opens no queue.
+- [ ] **Step 6 (Rollback):** With an edit pending and a recent batch job, click Roll Back. Expected: prompt first; Cancel does not roll back.
+- [ ] **Step 7 (No edits):** With no unsaved edits, repeat F5, Open Folder and Bulk Auto-Tag. Expected: no prompt.
+
+**Tester Notes:**
+
+---
+
 ### [Data Safety]: Close Prompt, Network Share Saves, Cover Images
 * **Branch / Commit:** `fix/review-data-safety`
 * **Date Added:** 2026-12-24
