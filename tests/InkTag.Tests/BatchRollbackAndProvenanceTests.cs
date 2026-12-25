@@ -268,6 +268,56 @@ public class BatchRollbackAndProvenanceTests : IDisposable
     }
 
     [Fact]
+    public void RecoverPendingBatchJournals_SkipsWhileAnotherHandleHoldsRollbackLock()
+    {
+        string cbz = CreateTestCbz("Swapped Mid-Rollback", "Series Lock");
+        string bak = cbz + ".orig.bak." + Guid.NewGuid().ToString("N");
+        string original = CreateTestCbz("Original In Bak", "Series Lock");
+        File.Copy(original, bak);
+        File.Delete(original);
+
+        string journalPath = Path.Combine(_testBackupDir, "batch_rollback_live_lock1.journal.json");
+        try
+        {
+            var journal = new BatchRollbackJournal("batch_live", "lock1", DateTime.UtcNow.ToString("o"), "Swapping",
+                new List<BatchRollbackItemPlan>
+                {
+                    new(cbz, Path.Combine(_testBackupDir, "none.staged"), bak, null, "<ComicInfo/>", true)
+                });
+            AtomicFile.WriteAllText(journalPath, JsonSerializer.Serialize(journal));
+
+            var service = new MetadataBackupService(_testBackupDir);
+            // The constructor above recovered the journal; recreate the in-flight state under a held lock
+            File.Copy(cbz, cbz + ".tmp", true);
+            File.Delete(cbz);
+            File.Move(cbz + ".tmp", cbz);
+            File.Copy(cbz, bak, true);
+            AtomicFile.WriteAllText(journalPath, JsonSerializer.Serialize(journal));
+
+            using (var held = new FileStream(service.RollbackLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                service.RecoverPendingBatchJournals();
+                _ = new MetadataBackupService(_testBackupDir);
+
+                Assert.True(File.Exists(journalPath), "A live rollback's journal must be left alone.");
+                Assert.True(File.Exists(bak), "A live rollback's .orig.bak must be left alone.");
+
+                var ex = Assert.Throws<InvalidOperationException>(() => service.RestoreBatchJob("batch_live"));
+                Assert.Contains("Another InkTag process", ex.Message);
+            }
+
+            // Lock released (as after a crash): recovery now runs
+            service.RecoverPendingBatchJournals();
+            Assert.False(File.Exists(journalPath));
+            Assert.False(File.Exists(bak));
+        }
+        finally
+        {
+            foreach (var f in new[] { cbz, bak, journalPath }) if (File.Exists(f)) File.Delete(f);
+        }
+    }
+
+    [Fact]
     public void RecoverPendingBatchJournals_RecoversInterruptedRollback()
     {
         string cbz1 = CreateTestCbz("Book 1 Swapped", "Series Recovery");

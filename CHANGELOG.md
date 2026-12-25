@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Running Rollback Protected From Other Processes**: A second InkTag process (GUI, CLI or MCP server) starting up while a batch rollback was mid-swap treated its live journal as crash debris and could revert files the first process was still swapping. `RestoreBatchJob` and journal recovery now hold an exclusive `rollback.lock` file in the backup directory; recovery is skipped while another process holds it, and `RestoreBatchJob` fails with a clear message instead of racing. The operating system releases the lock when its holder exits, so recovery after a real crash is unchanged. Resolves [#70](https://github.com/aurora7795/InkTag/issues/70).
+
 ---
 
 ## [0.18.0] - 2026-12-24

@@ -775,6 +775,20 @@ This file is the living ledger for tracking manual quality assurance activities,
 * **Tester Notes:**
   <!-- Record updater behavior here -->
 
+### [Issue #70]: Running Batch Rollback Protected From Other Processes
+* **Branch / Commit:** `claude/project-thread-hfufng`
+* **Date Added:** 2026-12-25
+* **Target Subsystems:** `InkTag.Core` (`MetadataBackupService`), `InkTag.Cli`, `InkTag.Gui`
+* **Environment / OS:** Windows / macOS / Linux, using copies of comics
+* **Goal:** Verify that starting a second InkTag process during a batch rollback leaves the rollback alone, and that crash recovery still works.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Live rollback):** Tag a few hundred copied comics as one batch, then start `restore_batch_job` (or the GUI rollback) on it. While it runs, start the CLI or GUI a few times. Expected: the rollback finishes with every comic restored, and the extra processes start normally.
+- [ ] **Step 2 (Concurrent rollback):** While a rollback is running, run a second rollback of the same batch from another process. Expected: it reports "Another InkTag process is currently rolling back or recovering a batch" and changes nothing.
+- [ ] **Step 3 (Crash recovery):** Start a rollback of a large batch and kill the process mid-run. Start InkTag again. Expected: the comics are put back to a consistent state and no `*.orig.bak.*` or `batch_rollback_*.journal.json` files remain.
+* **Tester Notes:**
+  <!-- Record observations here -->
+
 ---
 
 ## ✅ Completed Verifications
