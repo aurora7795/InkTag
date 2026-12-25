@@ -13,6 +13,11 @@ public partial class PromptWindow : Window
         InitializeComponent();
     }
 
+    public PromptWindow(string message) : this()
+    {
+        MessageText.Text = message;
+    }
+
     private void SaveClick(object sender, RoutedEventArgs e)
     {
         Result = PromptResult.Save;
