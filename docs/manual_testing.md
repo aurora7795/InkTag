@@ -17,6 +17,19 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [GUI]: Grid Validation Before Saving (#85)
+* **Branch / Commit:** `claude/project-thread-t1xm3g`
+* **Date Added:** 2026-12-25
+* **Target Subsystems:** `InkTag.Gui` (`ComicItemViewModel`, DataGrid, Save All)
+* **Environment / OS:** Any. Use a copy of a comic.
+* **Goal:** Verify invalid Year/Month/Day/Volume typed into the grid block saving.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Invalid month):** Type `13` in a row's Month cell. Expected: the cell shows an error and Save All is disabled.
+- [ ] **Step 2 (Correct it):** Change Month to `12`. Expected: the error clears and Save All is enabled.
+- [ ] **Step 3 (Year and Day):** Repeat with Year `99` and Day `32`. Expected: same behaviour.
+- [ ] **Step 4 (Mixed rows):** With one invalid row and one valid edited row, close the window and choose Save. Expected: the invalid row is not written and the window stays open.
+
 ### [Issue #69]: Duplicate Entry Names Keep Every Page
 * **Branch / Commit:** `claude/project-thread-eg6efx`
 * **Date Added:** 2026-12-25

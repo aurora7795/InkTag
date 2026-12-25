@@ -59,7 +59,8 @@ The desktop client follows the standard MVVM design pattern:
 | `Manga` | `bool` | *None* | Checked maps to `MangaDirection.Yes`, Unchecked to `MangaDirection.No` |
 
 * **Validation Flow**:
-  * Setters invoke `ValidateProperty(value, nameof(PropertyName))`.
+  * Validated fields (`Volume`, `Year`, `Month`, `Day`) carry `[NotifyDataErrorInfo]`, so every setter call (typing in the grid, bulk edits) re-validates that property. Correcting or clearing the value clears the error. `ValidateAllProperties()` still runs on load.
+  * `HasErrors` changes raise `MainWindowViewModel.CanSave`, and Save All skips rows with errors.
   * If validation fails, `HasErrors` becomes true, coloring DataGrid cells in red and disabling `SaveAllCommand`.
   * `IsDirty` becomes `true` when a property deviates from its baseline archive state.
 
