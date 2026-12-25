@@ -13,6 +13,7 @@ This page details the testing strategy and validation checklists for verifying t
     * Automated pre-write `ComicInfo.xml` snapshot creation upon mutating tool invocation.
     * Strict read-only mode (`INKTAG_MCP_READ_ONLY=true` / `--read-only`) preventing all file modifications.
     * Batch rollback (`RestoreBatchJob`) restoring the files modified in a multi-file batch.
+    * Journal recovery skipping a live rollback while another handle holds `rollback.lock`, then recovering once it is released.
     * Forensic provenance extraction (source SHA-256, cover dHash, matched thumbnail URL, diffs).
     * Snapshot retention management and manifest serialization.
   * **`DataSafetyRegressionTests`**: Unknown-field and legacy-tag preservation, rollback after renames and conversions, batch retention, restore ownership and undo, journal recovery, same-volume staging, and MCP cover-export and symlink sandboxing.
