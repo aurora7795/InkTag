@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Page Lost From Archives With Duplicate Entry Names**: Saving metadata or removing pages no longer drops an image when an archive holds two entries with the same name, or names differing only in case. The extra entries are kept under unique names (`001 (2).jpg`). Duplicate `ComicInfo.xml` entries are still tolerated. Resolves [#69](https://github.com/aurora7795/InkTag/issues/69).
+
 ---
 
 ## [0.18.0] - 2026-12-24

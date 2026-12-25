@@ -17,6 +17,18 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Issue #69]: Duplicate Entry Names Keep Every Page
+* **Branch / Commit:** `claude/project-thread-eg6efx`
+* **Date Added:** 2026-12-25
+* **Target Subsystems:** `InkTag.Core` (`ArchiveSecurity`), `InkTag.Gui`
+* **Environment / OS:** Windows or macOS (case-insensitive filesystem) and Linux. Use copies of comics.
+* **Goal:** Verify no page is lost when saving an archive with colliding entry names.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Exact duplicate):** Build a CBZ with two different images both named `001.jpg` (for example with a zip tool that allows duplicate names). Open it in InkTag and note the page count. Edit the title and save. Expected: the saved CBZ has the same number of images, one of them named `001 (2).jpg`.
+- [ ] **Step 2 (Case-only duplicate, Windows/macOS):** Repeat with `001.jpg` and `001.JPG`. Expected: both pages survive the save.
+- [ ] **Step 3 (Duplicate ComicInfo.xml):** Repeat with two `ComicInfo.xml` entries. Expected: the file opens, saves, and ends with a single `ComicInfo.xml`.
+
 ### [Data Safety]: Close Prompt, Network Share Saves, Cover Images
 * **Branch / Commit:** `fix/review-data-safety`
 * **Date Added:** 2026-12-24
