@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Page Lost From Archives With Duplicate Entry Names**: Saving metadata or removing pages no longer drops an image when an archive holds two entries with the same name, or names differing only in case. The extra entries are kept under unique names (`001 (2).jpg`). Duplicate `ComicInfo.xml` entries are still tolerated. Resolves [#69](https://github.com/aurora7795/InkTag/issues/69).
 - **Running Rollback Protected From Other Processes**: A second InkTag process (GUI, CLI or MCP server) starting up while a batch rollback was mid-swap treated its live journal as crash debris and could revert files the first process was still swapping. `RestoreBatchJob` and journal recovery now hold an exclusive `rollback.lock` file in the backup directory; recovery is skipped while another process holds it, and `RestoreBatchJob` fails with a clear message instead of racing. The operating system releases the lock when its holder exits, so recovery after a real crash is unchanged. Resolves [#70](https://github.com/aurora7795/InkTag/issues/70).
 - **Unsaved Edits Survive Reloads**: Refresh Grid (F5), Open Folder, Bulk Auto-Tag and Roll Back Last Batch now ask whether to save, discard or cancel when rows have unsaved edits, instead of silently discarding them. Cancel leaves the grid untouched; Bulk Auto-Tag prompts before the queue opens so tagging works from saved data. Resolves [#71](https://github.com/aurora7795/inktag/issues/71).
 

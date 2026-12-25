@@ -134,6 +134,7 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
 * **`ComicArchiveCorruptException`**: Thrown when an archive is corrupted, truncated, empty, or fails integrity validation.
 * **`MetadataXmlSanitizationException`**: Thrown when ComicInfo XML cannot be sanitized or parsed, carrying `XmlContentSnippet`.
 * **`UnsafeArchiveEntryException`**: Thrown when zip-slip path traversal (`../`) is detected during extraction, carrying `EntryName`.
+* **Duplicate archive entries**: `ArchiveSecurity.SafeExtractArchive` never overwrites an extracted file. An entry whose path was already written (compared ignoring case, so `001.jpg` and `001.JPG` collide on every OS) is extracted as `001 (2).jpg`, `001 (3).jpg`, and so on, so edits and page removal never reduce the page count. Repeated `ComicInfo.xml` / `ComicBookInfo` entries are the exception: the last one wins, so such archives stay editable.
 
 ---
 
