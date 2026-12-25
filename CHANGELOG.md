@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Unsaved Edits Survive Reloads**: Refresh Grid (F5), Open Folder, Bulk Auto-Tag and Roll Back Last Batch now ask whether to save, discard or cancel when rows have unsaved edits, instead of silently discarding them. Cancel leaves the grid untouched; Bulk Auto-Tag prompts before the queue opens so tagging works from saved data. Resolves [#71](https://github.com/aurora7795/inktag/issues/71).
+
 ---
 
 ## [0.18.0] - 2026-12-24
