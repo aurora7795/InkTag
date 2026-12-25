@@ -134,6 +134,7 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
 * **`ComicArchiveCorruptException`**: Thrown when an archive is corrupted, truncated, empty, or fails integrity validation.
 * **`MetadataXmlSanitizationException`**: Thrown when ComicInfo XML cannot be sanitized or parsed, carrying `XmlContentSnippet`.
 * **`UnsafeArchiveEntryException`**: Thrown when zip-slip path traversal (`../`) is detected during extraction, carrying `EntryName`.
+* **Duplicate archive entries**: `ArchiveSecurity.SafeExtractArchive` never overwrites an extracted file. An entry whose path was already written (compared ignoring case, so `001.jpg` and `001.JPG` collide on every OS) is extracted as `001 (2).jpg`, `001 (3).jpg`, and so on, so edits and page removal never reduce the page count. Repeated `ComicInfo.xml` / `ComicBookInfo` entries are the exception: the last one wins, so such archives stay editable.
 
 ---
 
@@ -150,7 +151,8 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
   * `ListBackups(string? archivePath = null, int limit = 50)`: Returns snapshot history for one archive or the whole store.
   * `GetBackupEntry(string backupId)` / `GetBackupXml(string backupId)`: Fetch a single provenance record, or its raw snapshot XML.
   * `ListBatchJobs(int limit = 20)`: Lists recorded multi-file batch operations grouped by `BatchJobId`.
-  * `RestoreBatchJob(string batchJobId)`: Restores every archive in a batch to its pre-batch snapshot, or changes nothing and lists the failures in the `BatchRollbackReport`. An interrupted rollback is reverted from its journal, which is kept until every file is available.
+  * `RestoreBatchJob(string batchJobId)`: Restores every archive in a batch to its pre-batch snapshot, or changes nothing and lists the failures in the `BatchRollbackReport`. An interrupted rollback is reverted from its journal, which is kept until every file is available. Holds the exclusive cross-process lock file `rollback.lock` (`RollbackLockPath`) in the backup directory for its whole run and throws `InvalidOperationException` if another process holds it.
+  * `RecoverPendingBatchJournals()`: Reverts journals left by a crashed rollback. It does nothing while another process holds `rollback.lock`, because that journal belongs to a live rollback; the operating system frees the lock when a process dies, so crashes are still recovered.
 
 ### `PerceptualHashService.cs` (Perceptual Image Hashing & dHash)
 * **Namespace**: `InkTag.Core.Images`

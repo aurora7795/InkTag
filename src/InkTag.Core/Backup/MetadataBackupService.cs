@@ -110,6 +110,26 @@ public class MetadataBackupService
     /// <summary>Append-only log of archive renames, folded into the manifest on compaction.</summary>
     public string PathMovesPath => Path.Combine(BackupDirectory, "path_moves.jsonl");
     public string JournalPath => Path.Combine(BackupDirectory, "backups_journal.jsonl");
+    /// <summary>
+    /// Lock file held open exclusively while a batch rollback or journal recovery runs, so that separate InkTag
+    /// processes (GUI, CLI, MCP server) never act on each other's in-flight rollback journals. The operating
+    /// system releases it when its holder exits, even after a crash.
+    /// </summary>
+    public string RollbackLockPath => Path.Combine(BackupDirectory, "rollback.lock");
+
+    /// <summary>Opens the cross-process rollback lock, or returns null when another handle or process holds it.</summary>
+    private FileStream? TryAcquireRollbackLock()
+    {
+        try
+        {
+            Directory.CreateDirectory(BackupDirectory);
+            return new FileStream(RollbackLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
 
     public MetadataBackupService(string? customBackupDir = null)
     {
@@ -449,8 +469,15 @@ public class MetadataBackupService
 
         lock (Lock)
         {
-            // First recover any orphaned journals from prior interrupted runs
-            RecoverPendingBatchJournals();
+            using var rollbackLock = TryAcquireRollbackLock();
+            if (rollbackLock == null)
+            {
+                throw new InvalidOperationException(
+                    "Another InkTag process is currently rolling back or recovering a batch. Try again once it has finished.");
+            }
+
+            // First recover any orphaned journals from prior interrupted runs (the lock is already held)
+            RecoverPendingBatchJournalsCore();
 
             var manifest = LoadManifestInternal();
             var allBatchEntries = manifest
@@ -711,6 +738,25 @@ public class MetadataBackupService
     /// and safely reconciles all files back to their consistent pre-rollback state.
     /// </summary>
     public void RecoverPendingBatchJournals()
+    {
+        lock (Lock)
+        {
+            if (!Directory.Exists(BackupDirectory)) return;
+
+            // A held lock means a live rollback in another process owns its journal: leave it alone.
+            // After a real crash the operating system has released the lock, so recovery proceeds.
+            using var rollbackLock = TryAcquireRollbackLock();
+            if (rollbackLock == null)
+            {
+                AppLogger.LogInfo("[MetadataBackupService] Skipping journal recovery: a batch rollback is in progress in another process.");
+                return;
+            }
+
+            RecoverPendingBatchJournalsCore();
+        }
+    }
+
+    private void RecoverPendingBatchJournalsCore()
     {
         lock (Lock)
         {

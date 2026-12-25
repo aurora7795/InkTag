@@ -49,6 +49,17 @@ public partial class MainWindow : Window
             var result = await dialog.ShowDialog<bool>(this);
             return (result, dialog.DoNotAskAgain);
         };
+        vm.ConfirmUnsavedChangesRequested = async action =>
+        {
+            var dialog = new PromptWindow($"You have unsaved changes. Would you like to save them before {action}?");
+            await dialog.ShowDialog(this);
+            return dialog.Result switch
+            {
+                PromptWindow.PromptResult.Save => UnsavedChangesChoice.Save,
+                PromptWindow.PromptResult.Discard => UnsavedChangesChoice.Discard,
+                _ => UnsavedChangesChoice.Cancel
+            };
+        };
         vm.PropertyChanged += Vm_PropertyChanged;
         vm.RequestSelectAll += () => ComicsGrid.SelectAll();
 
@@ -255,6 +266,7 @@ public partial class MainWindow : Window
             var folderPath = folders[0].Path.LocalPath;
             if (DataContext is MainWindowViewModel vm)
             {
+                if (!await vm.ConfirmCanReloadAsync("opening another folder")) return;
                 vm.SelectedDirectory = folderPath;
                 await vm.LoadDirectoryCommand.ExecuteAsync(null);
             }
@@ -421,6 +433,9 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainWindowViewModel vm)
         {
+            // Tag from saved data: the queue writes to the files and the grid is reloaded afterwards
+            if (!await vm.ConfirmCanReloadAsync("starting Bulk Auto-Tag")) return;
+
             if (!await ApiKeyRequiredWindow.EnsureApiKeyConfiguredAsync(this))
             {
                 return;

@@ -105,6 +105,10 @@ public static class ArchiveSecurity
         int entryCount = 0;
         long totalBytes = 0;
 
+        // Paths already written, compared case-insensitively so that names differing only in case
+        // collide the same way on every OS
+        var usedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         using (Stream stream = File.OpenRead(archiveFilePath))
         using (var archive = ArchiveFactory.OpenArchive(stream))
         {
@@ -139,6 +143,13 @@ public static class ArchiveSecurity
                         throw new UnsafeArchiveEntryException(unsafeEx.Message, entry.Key, archiveFilePath, unsafeEx);
                     }
 
+                    // A repeated metadata entry is tolerated: the last one wins, as it always has.
+                    // Any other repeated name gets a unique path so no page is overwritten.
+                    if (!IsMetadataEntryName(Path.GetFileName(targetPath)))
+                    {
+                        targetPath = ReserveUniquePath(targetPath, usedPaths);
+                    }
+
                     string? parentDir = Path.GetDirectoryName(targetPath);
                     if (!string.IsNullOrEmpty(parentDir))
                     {
@@ -165,6 +176,35 @@ public static class ArchiveSecurity
 
         VerifyDirectoryContainment(destinationDir, archiveFilePath);
     }
+    private static bool IsMetadataEntryName(string fileName) =>
+        fileName.Equals("ComicInfo.xml", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("ComicBookInfo.json", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("ComicBookInfo", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Returns <paramref name="targetPath"/>, or if it was already used (ignoring case), the first free
+    /// "name (2).ext", "name (3).ext"... beside it. The returned path is recorded in <paramref name="usedPaths"/>.
+    /// </summary>
+    private static string ReserveUniquePath(string targetPath, HashSet<string> usedPaths)
+    {
+        if (usedPaths.Add(targetPath))
+        {
+            return targetPath;
+        }
+
+        string dir = Path.GetDirectoryName(targetPath) ?? string.Empty;
+        string name = Path.GetFileNameWithoutExtension(targetPath);
+        string ext = Path.GetExtension(targetPath);
+        for (int n = 2; ; n++)
+        {
+            string candidate = Path.Combine(dir, $"{name} ({n}){ext}");
+            if (usedPaths.Add(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
     /// <summary>
     /// Checks whether an archive entry key is rooted, contains parent path traversal segments (".."),
     /// or resolves to a location outside the destination directory.

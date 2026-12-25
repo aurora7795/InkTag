@@ -41,6 +41,9 @@ public enum CoverWallSortMode
     UntaggedFirst
 }
 
+/// <summary>User decision when an action would discard unsaved grid edits.</summary>
+public enum UnsavedChangesChoice { Save, Discard, Cancel }
+
 public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
     private readonly ComicScannerService _scannerService = new();
@@ -542,6 +545,42 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     public bool CanCloseAfterSave => !HasDirtyItems && !SaveFailures.Any();
 
+    /// <summary>
+    /// Asks the user what to do with unsaved edits before an action that would reload the grid from disk.
+    /// The argument describes the action (e.g. "refreshing the grid"). When no handler is attached
+    /// (headless use), edits are never discarded silently: the action is cancelled instead.
+    /// </summary>
+    public Func<string, Task<UnsavedChangesChoice>>? ConfirmUnsavedChangesRequested;
+
+    /// <summary>
+    /// Returns true when it is safe to replace the grid contents from disk: nothing is unsaved, or the user chose
+    /// to save (and every edit was saved) or to discard. Returns false to abort the pending action.
+    /// </summary>
+    public async Task<bool> ConfirmCanReloadAsync(string actionDescription)
+    {
+        if (!HasDirtyItems) return true;
+
+        var choice = ConfirmUnsavedChangesRequested != null
+            ? await ConfirmUnsavedChangesRequested(actionDescription)
+            : UnsavedChangesChoice.Cancel;
+
+        switch (choice)
+        {
+            case UnsavedChangesChoice.Save:
+                await SaveAllCommand.ExecuteAsync(null);
+                // SaveAll marks rows clean via dispatcher posts: let those run before checking
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                if (CanCloseAfterSave) return true;
+                ProgressText = $"Cancelled: {Comics.Count(c => c.IsDirty)} comic(s) still have unsaved changes.";
+                return false;
+            case UnsavedChangesChoice.Discard:
+                foreach (var item in Comics) item.IsDirty = false;
+                return true;
+            default:
+                return false;
+        }
+    }
+
     // Event raised when save completes with errors, to open error window
     public event Action? SaveFinishedWithErrors;
 
@@ -858,6 +897,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     public async Task RollbackLastBatchAsync()
     {
         if (LastBatchJob == null) return;
+        if (!await ConfirmCanReloadAsync("rolling back the last batch")) return;
 
         try
         {
@@ -1758,6 +1798,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         if (!string.IsNullOrEmpty(SelectedDirectory) && System.IO.Directory.Exists(SelectedDirectory))
         {
+            if (!await ConfirmCanReloadAsync("refreshing the grid")) return;
             await LoadDirectoryCommand.ExecuteAsync(null);
         }
     }

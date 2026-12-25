@@ -30,6 +30,38 @@ This file is the living ledger for tracking manual quality assurance activities,
 - [ ] **Step 3 (Year and Day):** Repeat with Year `99` and Day `32`. Expected: same behaviour.
 - [ ] **Step 4 (Mixed rows):** With one invalid row and one valid edited row, close the window and choose Save. Expected: the invalid row is not written and the window stays open.
 
+### [Issue #69]: Duplicate Entry Names Keep Every Page
+* **Branch / Commit:** `claude/project-thread-eg6efx`
+* **Date Added:** 2026-12-25
+* **Target Subsystems:** `InkTag.Core` (`ArchiveSecurity`), `InkTag.Gui`
+* **Environment / OS:** Windows or macOS (case-insensitive filesystem) and Linux. Use copies of comics.
+* **Goal:** Verify no page is lost when saving an archive with colliding entry names.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Exact duplicate):** Build a CBZ with two different images both named `001.jpg` (for example with a zip tool that allows duplicate names). Open it in InkTag and note the page count. Edit the title and save. Expected: the saved CBZ has the same number of images, one of them named `001 (2).jpg`.
+- [ ] **Step 2 (Case-only duplicate, Windows/macOS):** Repeat with `001.jpg` and `001.JPG`. Expected: both pages survive the save.
+- [ ] **Step 3 (Duplicate ComicInfo.xml):** Repeat with two `ComicInfo.xml` entries. Expected: the file opens, saves, and ends with a single `ComicInfo.xml`.
+
+### [Unsaved Edits]: Prompt Before Reloading the Library
+* **Branch / Commit:** `claude/project-thread-af2pa9`
+* **Date Added:** 2026-12-25
+* **Target Subsystems:** `InkTag.Gui` (`MainWindow`, `MainWindowViewModel`, `PromptWindow`)
+* **Environment / OS:** Any. Use a folder of comic copies.
+* **Goal:** Verify every reload path asks before discarding unsaved edits (#71).
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Refresh, Cancel):** Open a folder, edit a Title (row shows `MODIFIED`), press F5, choose Cancel. Expected: the prompt says "before refreshing the grid"; the grid and your edit are untouched.
+- [ ] **Step 2 (Refresh, Discard):** Press F5 again, choose Discard. Expected: the grid reloads and the edit is gone.
+- [ ] **Step 3 (Refresh, Save):** Edit a Title, press F5, choose Save. Expected: it saves, then reloads showing the new title.
+- [ ] **Step 4 (Open Folder):** Edit a row, use Open Folder and pick a folder. Expected: prompt first; Cancel keeps the current library open and the edit in place.
+- [ ] **Step 5 (Bulk Auto-Tag):** Edit a row, click Bulk Auto-Tag. Expected: prompt appears before the queue window opens; Cancel opens no queue.
+- [ ] **Step 6 (Rollback):** With an edit pending and a recent batch job, click Roll Back. Expected: prompt first; Cancel does not roll back.
+- [ ] **Step 7 (No edits):** With no unsaved edits, repeat F5, Open Folder and Bulk Auto-Tag. Expected: no prompt.
+
+**Tester Notes:**
+
+---
+
 ### [Data Safety]: Close Prompt, Network Share Saves, Cover Images
 * **Branch / Commit:** `fix/review-data-safety`
 * **Date Added:** 2026-12-24
@@ -787,6 +819,20 @@ This file is the living ledger for tracking manual quality assurance activities,
 * **Expected Result:** When installed mode is detected, Velopack applies update in-place; otherwise falls back gracefully to browser.
 * **Tester Notes:**
   <!-- Record updater behavior here -->
+
+### [Issue #70]: Running Batch Rollback Protected From Other Processes
+* **Branch / Commit:** `claude/project-thread-hfufng`
+* **Date Added:** 2026-12-25
+* **Target Subsystems:** `InkTag.Core` (`MetadataBackupService`), `InkTag.Cli`, `InkTag.Gui`
+* **Environment / OS:** Windows / macOS / Linux, using copies of comics
+* **Goal:** Verify that starting a second InkTag process during a batch rollback leaves the rollback alone, and that crash recovery still works.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Live rollback):** Tag a few hundred copied comics as one batch, then start `restore_batch_job` (or the GUI rollback) on it. While it runs, start the CLI or GUI a few times. Expected: the rollback finishes with every comic restored, and the extra processes start normally.
+- [ ] **Step 2 (Concurrent rollback):** While a rollback is running, run a second rollback of the same batch from another process. Expected: it reports "Another InkTag process is currently rolling back or recovering a batch" and changes nothing.
+- [ ] **Step 3 (Crash recovery):** Start a rollback of a large batch and kill the process mid-run. Start InkTag again. Expected: the comics are put back to a consistent state and no `*.orig.bak.*` or `batch_rollback_*.journal.json` files remain.
+* **Tester Notes:**
+  <!-- Record observations here -->
 
 ---
 
