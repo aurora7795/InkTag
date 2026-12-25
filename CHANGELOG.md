@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Grid Values Not Validated Before Saving**: Year, Month, Day and Volume are now validated on every edit, not just on load. An invalid value such as Year `99` or Month `13` sets the row's error state, disables Save All, and is cleared once corrected. Resolves [#85](https://github.com/aurora7795/InkTag/issues/85).
+
 ---
 
 ## [0.18.0] - 2026-12-24

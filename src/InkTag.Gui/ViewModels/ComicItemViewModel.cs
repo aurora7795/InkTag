@@ -63,6 +63,7 @@ public partial class ComicItemViewModel : ObservableValidator
     private int? _count;
 
     [ObservableProperty]
+    [NotifyDataErrorInfo]
     [Range(0, int.MaxValue, ErrorMessage = "Volume must be a positive integer")]
     private int? _volume;
 
@@ -73,14 +74,17 @@ public partial class ComicItemViewModel : ObservableValidator
     private string? _imprint;
 
     [ObservableProperty]
+    [NotifyDataErrorInfo]
     [Range(1000, 9999, ErrorMessage = "Year must be a 4-digit number")]
     private int? _year;
 
     [ObservableProperty]
+    [NotifyDataErrorInfo]
     [Range(1, 12, ErrorMessage = "Month must be between 1 and 12")]
     private int? _month;
 
     [ObservableProperty]
+    [NotifyDataErrorInfo]
     [Range(1, 31, ErrorMessage = "Day must be between 1 and 31")]
     private int? _day;
 
