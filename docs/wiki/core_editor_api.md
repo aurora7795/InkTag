@@ -151,7 +151,8 @@ All operational and data integrity errors are structured under `InkTag.Core.Exce
   * `ListBackups(string? archivePath = null, int limit = 50)`: Returns snapshot history for one archive or the whole store.
   * `GetBackupEntry(string backupId)` / `GetBackupXml(string backupId)`: Fetch a single provenance record, or its raw snapshot XML.
   * `ListBatchJobs(int limit = 20)`: Lists recorded multi-file batch operations grouped by `BatchJobId`.
-  * `RestoreBatchJob(string batchJobId)`: Restores every archive in a batch to its pre-batch snapshot, or changes nothing and lists the failures in the `BatchRollbackReport`. An interrupted rollback is reverted from its journal, which is kept until every file is available.
+  * `RestoreBatchJob(string batchJobId)`: Restores every archive in a batch to its pre-batch snapshot, or changes nothing and lists the failures in the `BatchRollbackReport`. An interrupted rollback is reverted from its journal, which is kept until every file is available. Holds the exclusive cross-process lock file `rollback.lock` (`RollbackLockPath`) in the backup directory for its whole run and throws `InvalidOperationException` if another process holds it.
+  * `RecoverPendingBatchJournals()`: Reverts journals left by a crashed rollback. It does nothing while another process holds `rollback.lock`, because that journal belongs to a live rollback; the operating system frees the lock when a process dies, so crashes are still recovered.
 
 ### `PerceptualHashService.cs` (Perceptual Image Hashing & dHash)
 * **Namespace**: `InkTag.Core.Images`
