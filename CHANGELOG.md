@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Tagging Workspace**: An in-window review loop (Layout Exploration D) for tagging a batch without modal dialogs. It shows the local cover and parsed filename query, ranked ComicVine candidates with match confidence, and a field-by-field diff with per-field checkboxes and a fill-missing / overwrite toggle. A bottom bar tracks progress ("Reviewing 12 of 47") with Skip, Apply and Apply & Next; Enter applies and advances, Space or Esc skips. Open it from the dashboard's "Review Untagged Queue" or Tools > Tagging Workspace; it reviews the grid selection, or all untagged comics when nothing is selected. Applied rows are marked modified and saved with Save All. Resolves [#44](https://github.com/aurora7795/inktag/issues/44).
+
 ### Fixed
 - **Grid Values Not Validated Before Saving**: Year, Month, Day and Volume are now validated on every edit, not just on load. An invalid value such as Year `99` or Month `13` sets the row's error state, disables Save All, and is cleared once corrected. Resolves [#85](https://github.com/aurora7795/InkTag/issues/85).
 - **Page Lost From Archives With Duplicate Entry Names**: Saving metadata or removing pages no longer drops an image when an archive holds two entries with the same name, or names differing only in case. The extra entries are kept under unique names (`001 (2).jpg`). Duplicate `ComicInfo.xml` entries are still tolerated. Resolves [#69](https://github.com/aurora7795/InkTag/issues/69).

@@ -1,0 +1,89 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:InkTag.Gui.ViewModels"
+             x:Class="InkTag.Gui.Views.TaggingWorkspaceView"
+             x:DataType="vm:TaggingWorkspaceViewModel"
+             Focusable="True">
+  <Grid RowDefinitions="*, Auto" Margin="16">
+    <Grid Grid.Row="0" ColumnDefinitions="240, 12, *, 12, 340">
+
+      <!-- Left: local comic -->
+      <Border Grid.Column="0" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppCardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Local comic" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+          <Image Source="{Binding LocalCover}" MaxHeight="300" Stretch="Uniform"/>
+          <TextBlock Text="{Binding Current.FileName}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+          <TextBlock Text="Parsed from filename" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}"/>
+          <TextBlock Text="{Binding ParsedQueryText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+          <CheckBox Content="Remove intro page on apply" IsChecked="{Binding RemoveIntroPage}" FontSize="11"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Center: field diff -->
+      <Border Grid.Column="2" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppCardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+        <Grid RowDefinitions="Auto, Auto, *" RowSpacing="8">
+          <TextBlock Grid.Row="0" Text="Field changes" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
+            <RadioButton GroupName="WorkspaceMergeMode" Content="Fill missing" x:Name="FillMissingRadio" IsChecked="True" Click="FillMissing_Click"/>
+            <RadioButton GroupName="WorkspaceMergeMode" Content="Overwrite" x:Name="OverwriteRadio" Click="Overwrite_Click"/>
+          </StackPanel>
+          <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding FieldDiffs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WorkspaceFieldDiffViewModel">
+                  <Grid ColumnDefinitions="Auto, 130, *, *" Margin="0,3">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding FieldName}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding FieldName}" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <TextBlock Grid.Column="2" Text="{Binding LocalValue}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                    <TextBlock Grid.Column="3" Text="{Binding OnlineValue}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- Right: ranked candidates -->
+      <Border Grid.Column="4" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppCardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+        <Grid RowDefinitions="Auto, *" RowSpacing="8">
+          <TextBlock Grid.Row="0" Text="ComicVine candidates" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+          <ListBox Grid.Row="1" ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:CandidateItemViewModel">
+                <Grid ColumnDefinitions="48, *, Auto" Margin="0,2">
+                  <Image Grid.Column="0" Source="{Binding Thumbnail}" Height="64" Stretch="Uniform"/>
+                  <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SeriesTitle}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding DisplayTitle}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding CoverDate}" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                    <TextBlock Text="{Binding VisualSimilarityBadge}" FontSize="10" Foreground="{DynamicResource AppAccentBrush}"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding MatchConfidenceText}" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Bottom action bar -->
+    <Border Grid.Row="1" Margin="0,12,0,0" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppCardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
+      <Grid ColumnDefinitions="Auto, *, Auto">
+        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ProgressText}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+          <ProgressBar Minimum="0" Maximum="{Binding Total}" Value="{Binding CurrentIndex}" Width="220" Height="4"/>
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Margin="16,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+          <Button Content="Exit" Classes="outline" Command="{Binding $parent[Window].DataContext.CloseTaggingWorkspaceCommand}"/>
+          <Button Content="Skip (Space)" Classes="outline" Command="{Binding SkipCommand}"/>
+          <Button Content="Apply" Classes="outline" Command="{Binding ApplyCommand}"/>
+          <Button Content="Apply &amp; Next (Enter)" Command="{Binding ApplyAndNextCommand}"
+                  Background="{DynamicResource AppAccentBrush}" Foreground="{DynamicResource AppAccentForegroundBrush}"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

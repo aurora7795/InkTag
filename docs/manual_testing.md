@@ -17,6 +17,23 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [GUI]: Tagging Workspace Review Queue (#44)
+* **Branch / Commit:** `claude/project-thread-5zfw55`
+* **Date Added:** 2026-12-26
+* **Target Subsystems:** `InkTag.Gui` (`TaggingWorkspaceView`, `TaggingWorkspaceViewModel`, dashboard, Tools menu)
+* **Environment / OS:** macOS (and Windows if available). Needs a ComicVine API key and a copy of a few untagged comics.
+* **Goal:** Verify batch review works in-window with keyboard shortcuts and correct progress.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Enter from dashboard):** Open a folder with 3+ untagged comics, go to Overview and click "Review Untagged Queue". Expected: the workspace appears in the main window (no dialog) showing "Reviewing 1 of N", the local cover, candidates and a diff.
+- [ ] **Step 2 (Merge mode):** Toggle Fill missing / Overwrite. Expected: checkboxes re-select (fill-missing ticks only empty local fields; overwrite ticks every difference).
+- [ ] **Step 3 (Apply & Next):** Press Enter. Expected: the item advances, progress becomes "2 of N", and the earlier row is marked modified in the grid.
+- [ ] **Step 4 (Skip):** Press Space, then on another item Esc. Expected: each skips without changing the comic.
+- [ ] **Step 5 (Typing):** Click into a text box and press Space/Enter. Expected: keys type normally and do not skip or apply.
+- [ ] **Step 6 (Finish and save):** Review to the end. Expected: "Done: X applied, Y skipped". Exit, then Save All and confirm the archives are tagged.
+- [ ] **Step 7 (Tools menu):** Select two comics in the grid, use Tools > Tagging Workspace. Expected: only those two are reviewed.
+- [ ] **Step 8 (Look):** Check layout at narrow and wide window sizes and in dark/light themes. Expected: readable, three columns, action bar always visible.
+
 ### [GUI]: Grid Validation Before Saving (#85)
 * **Branch / Commit:** `claude/project-thread-t1xm3g`
 * **Date Added:** 2026-12-25
