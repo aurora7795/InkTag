@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- **README Rewritten**: The README now matches v0.18.0 and drops the marketing wording, emoji and duplicated roadmap history. It lists every CLI command and MCP tool, the Komga login variables, and the per-platform backup location, and fixes the library example. The roadmap moved to GitHub Issues.
+- **README Rewritten**: The README now matches v0.18.0 and drops the marketing wording, emoji and duplicated roadmap history. It lists every CLI command and MCP tool, the Komga login variables, and the per-platform backup location, and fixes the library example. The roadmap moved to GitHub Issues ([#90](https://github.com/aurora7795/InkTag/issues/90)).
 
 ### Fixed
 - **Grid Values Not Validated Before Saving**: Year, Month, Day and Volume are now validated on every edit, not just on load. An invalid value such as Year `99` or Month `13` sets the row's error state, disables Save All, and is cleared once corrected. Resolves [#85](https://github.com/aurora7795/InkTag/issues/85).
