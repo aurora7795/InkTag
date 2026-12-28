@@ -42,6 +42,7 @@ public partial class MainWindow : Window
 
         vm.SaveFinishedWithErrors += OnSaveFinishedWithErrors;
         vm.RequestOpenBulkScrapeQueue += () => BulkScrapeQueue_Click(null, new RoutedEventArgs());
+        vm.RequestOpenTaggingWorkspace += () => TaggingWorkspace_Click(null, new RoutedEventArgs());
         vm.RequestOpenRenameFiles += () => RenameFiles_Click(null, new RoutedEventArgs());
         vm.ConfirmCbrConversionRequested = async fileNames =>
         {
@@ -427,6 +428,33 @@ public partial class MainWindow : Window
                 }
             }
         }
+    }
+
+    private void NativeTaggingWorkspace_Click(object? sender, EventArgs e) => TaggingWorkspace_Click(sender, new RoutedEventArgs());
+
+    private async void TaggingWorkspace_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+
+        if (!await ApiKeyRequiredWindow.EnsureApiKeyConfiguredAsync(this))
+        {
+            return;
+        }
+
+        // Review the grid selection when there is one, otherwise everything untagged.
+        var queue = ComicsGrid.SelectedItems?.Cast<ComicItemViewModel>().Where(c => !c.HasReadError).ToList();
+        if (queue == null || queue.Count == 0)
+        {
+            queue = vm.GetUntaggedReviewQueue();
+        }
+
+        if (queue.Count == 0)
+        {
+            vm.FilterStatusText = "Nothing to review: no untagged comics and no selection.";
+            return;
+        }
+
+        await vm.OpenTaggingWorkspaceAsync(queue);
     }
 
     private async void BulkScrapeQueue_Click(object? sender, RoutedEventArgs e)

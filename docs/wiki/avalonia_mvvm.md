@@ -93,6 +93,15 @@ The desktop client follows the standard MVVM design pattern:
 
 ---
 
+### 3. `TaggingWorkspaceViewModel` (Review Queue)
+Drives the in-window Tagging Workspace (`Views/TaggingWorkspaceView.axaml`), shown when `MainWindowViewModel.ActiveViewMode` is `TaggingWorkspace`.
+* **Input**: a `MetadataScraperService` and the batch of `ComicItemViewModel`s to review.
+* **State**: `CurrentIndex` / `ProgressText` ("Reviewing 12 of 47"), `Candidates` (ranked by match confidence), `SelectedCandidate`, `FieldDiffs` (`WorkspaceFieldDiffViewModel` rows with `IsSelected`), `MergeMode` (`FillMissing` ticks only empty local fields, `Overwrite` ticks every difference), `RemoveIntroPage`.
+* **Commands**: `ApplyCommand` (applies checked fields, marks the comic dirty, stays), `ApplyAndNextCommand`, `SkipCommand`. Applying uses `MetadataScraperService.ApplyMetadata` with `SelectiveFields`; the archive is written later by Save All.
+* **Keys** (handled in the view, ignored while a `TextBox` has focus): Enter = Apply & Next, Space / Esc = Skip.
+* **Entry**: `MainWindowViewModel.TriggerTaggingWorkspaceCommand` (dashboard "Review Untagged Queue", Tools menu). The window checks the API key, then calls `OpenTaggingWorkspaceAsync` with the grid selection or `GetUntaggedReviewQueue()`. `CloseTaggingWorkspaceCommand` returns to Overview.
+* **Related**: the single-book modal remains available; see [Metadata Editor](core_editor_api.md) for the stored fields.
+
 ## 🖥️ Layout Grid Specifications (`MainWindow.axaml`)
 
 The main workspace area (`Grid.Row="2"`) uses a 3-column layout equipped with an interactive `GridSplitter`:

@@ -29,7 +29,8 @@ public enum MainWindowViewMode
 {
     Overview,
     Spreadsheet,
-    CoverWall
+    CoverWall,
+    TaggingWorkspace
 }
 
 public enum CoverWallSortMode
@@ -171,6 +172,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsSpreadsheetView => ActiveViewMode == MainWindowViewMode.Spreadsheet;
     public bool IsCoverWallView => ActiveViewMode == MainWindowViewMode.CoverWall;
     public bool IsWorkspaceView => IsSpreadsheetView || IsCoverWallView;
+    public bool IsTaggingWorkspaceView => ActiveViewMode == MainWindowViewMode.TaggingWorkspace;
 
     partial void OnActiveViewModeChanged(MainWindowViewMode value)
     {
@@ -178,11 +180,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsSpreadsheetView));
         OnPropertyChanged(nameof(IsCoverWallView));
         OnPropertyChanged(nameof(IsWorkspaceView));
+        OnPropertyChanged(nameof(IsTaggingWorkspaceView));
 
         if (!_isInitializingLayoutState)
         {
             var settings = _settingsService.Settings;
-            string modeStr = value.ToString();
+            // The review loop is transient: reopen into the grid rather than an empty workspace.
+            string modeStr = (value == MainWindowViewMode.TaggingWorkspace ? MainWindowViewMode.Spreadsheet : value).ToString();
             if (!string.Equals(settings.LastActiveViewMode, modeStr, StringComparison.Ordinal))
             {
                 settings.LastActiveViewMode = modeStr;
@@ -631,6 +635,40 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     public void TriggerBulkAutoTag() => RequestOpenBulkScrapeQueue?.Invoke();
+
+    /// <summary>Raised by the dashboard / Tools menu; the window checks the API key and calls <see cref="OpenTaggingWorkspaceAsync"/>.</summary>
+    public event Action? RequestOpenTaggingWorkspace;
+
+    [RelayCommand]
+    public void TriggerTaggingWorkspace() => RequestOpenTaggingWorkspace?.Invoke();
+
+    [ObservableProperty]
+    private TaggingWorkspaceViewModel? _taggingWorkspace;
+
+    /// <summary>Untagged, readable comics in the loaded library: the default review batch.</summary>
+    public List<ComicItemViewModel> GetUntaggedReviewQueue() =>
+        Comics.Where(c => !c.HasReadError && c.IsUntagged).ToList();
+
+    public async Task OpenTaggingWorkspaceAsync(IEnumerable<ComicItemViewModel> queue)
+    {
+        var items = queue.ToList();
+        if (items.Count == 0) return;
+
+        TaggingWorkspace?.Dispose();
+        var workspace = new TaggingWorkspaceViewModel(new InkTag.Core.Scrapers.MetadataScraperService(_settingsService), items);
+        TaggingWorkspace = workspace;
+        ActiveViewMode = MainWindowViewMode.TaggingWorkspace;
+        await workspace.StartAsync();
+    }
+
+    [RelayCommand]
+    public void CloseTaggingWorkspace()
+    {
+        TaggingWorkspace?.Dispose();
+        TaggingWorkspace = null;
+        UpdateNeedsAttentionItems();
+        ActiveViewMode = MainWindowViewMode.Overview;
+    }
 
     [RelayCommand]
     public void TriggerBulkRename() => RequestOpenRenameFiles?.Invoke();

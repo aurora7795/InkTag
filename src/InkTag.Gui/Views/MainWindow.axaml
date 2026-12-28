@@ -3,6 +3,7 @@
         xmlns:vm="using:InkTag.Gui.ViewModels"
         xmlns:conv="using:InkTag.Gui.Converters"
         xmlns:controls="using:InkTag.Gui.Controls"
+        xmlns:views="using:InkTag.Gui.Views"
         x:Class="InkTag.Gui.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="InkTag Desktop"
@@ -66,6 +67,7 @@
           <NativeMenuItem Header="Auto-Tag Metadata (ComicVine)..." Click="NativeScrapeMetadata_Click"/>
           <NativeMenuItem Header="Series Search Wizard..." Click="NativeSeriesSearchWizard_Click"/>
           <NativeMenuItem Header="Bulk Auto-Tag Queue..." Click="NativeBulkScrapeQueue_Click"/>
+          <NativeMenuItem Header="Tagging Workspace (Review Queue)..." Click="NativeTaggingWorkspace_Click"/>
           <NativeMenuItem Header="Infer Metadata from Path / Filename" Click="NativeInferMetadataFromFilenames_Click"/>
           <NativeMenuItem Header="Rename File(s) from Metadata..." Click="NativeRenameFiles_Click"/>
           <NativeMenuItemSeparator/>
@@ -159,6 +161,7 @@
         <MenuItem Header="🔍 _Auto-Tag Metadata (ComicVine)..." Click="ScrapeMetadata_Click" IsEnabled="{Binding CanAutoTagSingle}"/>
         <MenuItem Header="🧙 Series _Search Wizard..." Click="SeriesSearchWizard_Click" IsEnabled="{Binding CanAutoTagSingle}"/>
         <MenuItem Header="📚 _Bulk Auto-Tag Queue..." Click="BulkScrapeQueue_Click"/>
+        <MenuItem Header="🗂️ Tagging _Workspace (Review Queue)..." Click="TaggingWorkspace_Click"/>
         <MenuItem Header="🏷️ _Infer Metadata from Path / Filename" Click="InferMetadataFromFilenames_Click"/>
         <MenuItem Header="✏️ _Rename File(s) from Metadata..." Click="RenameFiles_Click"/>
         <Separator/>
@@ -276,6 +279,9 @@
         </StackPanel>
       </Grid>
     </Border>
+
+    <!-- Tagging Workspace (Exploration D) -->
+    <views:TaggingWorkspaceView Grid.Row="3" IsVisible="{Binding IsTaggingWorkspaceView}" DataContext="{Binding TaggingWorkspace}"/>
 
     <!-- Health Dashboard View (Exploration C) -->
     <ScrollViewer Grid.Row="3" IsVisible="{Binding IsOverviewView}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -434,6 +440,18 @@
                       <StackPanel Grid.Column="1">
                         <TextBlock Text="{Binding UntaggedCount, StringFormat='Bulk Auto-Tag {0} Untagged'}" FontWeight="Bold" FontSize="12"/>
                         <TextBlock Text="Scrape ComicVine &amp; cover dHash match" FontSize="10" Opacity="0.85"/>
+                      </StackPanel>
+                    </Grid>
+                  </Button>
+
+                  <!-- Review Untagged Queue: in-window Tagging Workspace -->
+                  <Button Classes="outline" HorizontalAlignment="Stretch" Padding="12,10" CornerRadius="6"
+                          Command="{Binding TriggerTaggingWorkspaceCommand}">
+                    <Grid ColumnDefinitions="Auto, *">
+                      <TextBlock Grid.Column="0" Text="🗂️" FontSize="18" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="Review Untagged Queue" FontWeight="Bold" FontSize="12"/>
+                        <TextBlock Text="Check matches one by one, no dialogs" FontSize="10" Opacity="0.85"/>
                       </StackPanel>
                     </Grid>
                   </Button>
