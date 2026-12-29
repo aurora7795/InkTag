@@ -126,7 +126,7 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
 
         Candidates.Clear();
         FieldDiffs.Clear();
-        _fetched = null;
+        SetFetched(null);
         SelectedCandidate = null;
         RemoveIntroPage = false;
         OnPropertyChanged(nameof(ProgressText));
@@ -191,7 +191,7 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
     private async Task LoadSelectedCandidateAsync(CandidateItemViewModel? candidate)
     {
         FieldDiffs.Clear();
-        _fetched = null;
+        SetFetched(null);
         var item = Current;
         if (candidate == null || item == null) return;
 
@@ -200,7 +200,7 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
         {
             var fetched = await _scraper.FetchMetadataAsync(candidate.Result.IssueId, ct);
             if (ct.IsCancellationRequested || !ReferenceEquals(candidate, SelectedCandidate)) return;
-            _fetched = fetched;
+            SetFetched(fetched);
             BuildDiffs(item.ToModel(), fetched);
             PreselectFields();
         }
@@ -236,6 +236,14 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
         {
             f.IsSelected = MergeMode == WorkspaceMergeMode.FillMissing ? f.IsLocalMissing : f.IsDifferent;
         }
+    }
+
+    /// <summary>The fetched candidate metadata gates Apply, so every change must re-evaluate the commands.</summary>
+    private void SetFetched(ComicInfo? fetched)
+    {
+        _fetched = fetched;
+        ApplyCommand.NotifyCanExecuteChanged();
+        ApplyAndNextCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanApply() => !IsBusy && SelectedCandidate != null && _fetched != null && Current != null;
