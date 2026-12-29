@@ -11,7 +11,12 @@
       <Border Grid.Column="0" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppCardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
         <StackPanel Spacing="10">
           <TextBlock Text="Local comic" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
-          <Image Source="{Binding LocalCover}" MaxHeight="300" Stretch="Uniform"/>
+          <Image Source="{Binding LocalCover}" MaxHeight="300" Stretch="Uniform"
+                 ToolTip.Placement="Right" ToolTip.ShowDelay="250">
+            <ToolTip.Tip>
+              <Image Source="{Binding LocalCover}" MaxWidth="480" MaxHeight="720" Stretch="Uniform"/>
+            </ToolTip.Tip>
+          </Image>
           <TextBlock Text="{Binding Current.FileName}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
           <TextBlock Text="Parsed from filename" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}"/>
           <TextBlock Text="{Binding ParsedQueryText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
@@ -51,7 +56,11 @@
           <ListBox Grid.Row="1" ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:CandidateItemViewModel">
-                <Grid ColumnDefinitions="48, *, Auto" Margin="0,2">
+                <Grid ColumnDefinitions="48, *, Auto" Margin="0,2" Background="Transparent"
+                      ToolTip.Placement="Left" ToolTip.ShowDelay="250" PointerEntered="Candidate_PointerEntered">
+                  <ToolTip.Tip>
+                    <Image Source="{Binding LargeCover}" MaxWidth="480" MaxHeight="720" Stretch="Uniform"/>
+                  </ToolTip.Tip>
                   <Image Grid.Column="0" Source="{Binding Thumbnail}" Height="64" Stretch="Uniform"/>
                   <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
                     <TextBlock Text="{Binding SeriesTitle}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>

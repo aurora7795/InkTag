@@ -24,7 +24,43 @@ public class CandidateItemViewModel : ObservableObject
     public Bitmap? Thumbnail
     {
         get => _thumbnail;
-        set => SetProperty(ref _thumbnail, value);
+        set
+        {
+            if (SetProperty(ref _thumbnail, value)) OnPropertyChanged(nameof(LargeCover));
+        }
+    }
+
+    private Bitmap? _largeCover;
+    /// <summary>Full-size cover for the hover preview; loaded on first request, falls back to the thumbnail.</summary>
+    public Bitmap? LargeCover
+    {
+        get => _largeCover ?? Thumbnail;
+        private set => SetProperty(ref _largeCover, value);
+    }
+
+    private bool _largeCoverRequested;
+
+    public async Task EnsureLargeCoverAsync()
+    {
+        string url = !string.IsNullOrEmpty(Result.CoverUrl) ? Result.CoverUrl : Result.SmallCoverUrl;
+        if (_largeCoverRequested || string.IsNullOrEmpty(url)) return;
+        _largeCoverRequested = true;
+
+        try
+        {
+            if (!ImageCache.TryGetValue(url, out var bitmap) || bitmap == null)
+            {
+                byte[] bytes = await SharedHttpClient.GetByteArrayAsync(url);
+                using var ms = new MemoryStream(bytes);
+                bitmap = new Bitmap(ms);
+                ImageCache.Set(url, bitmap);
+            }
+            Dispatcher.UIThread.Post(() => LargeCover = bitmap);
+        }
+        catch
+        {
+            _largeCoverRequested = false; // allow a retry on the next hover
+        }
     }
 
     private ulong? _coverHash;
