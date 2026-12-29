@@ -17,6 +17,18 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [GUI]: Tagging Workspace Hover Preview
+* **Branch / Commit:** `feat/workspace-hover-preview`
+* **Date Added:** 2026-12-29
+* **Target Subsystems:** `InkTag.Gui` (`TaggingWorkspaceView`, `CandidateItemViewModel`)
+* **Environment / OS:** macOS. Needs a ComicVine API key.
+* **Goal:** Verify hovering artwork shows a larger version.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Local cover):** In the Tagging Workspace, hover the local cover for about a second. Expected: a large cover appears beside it and disappears when the pointer leaves.
+- [ ] **Step 2 (Candidate cover):** Hover a candidate row. Expected: a large cover appears to the left (thumbnail first, sharper once loaded) and does not cover the Apply buttons.
+- [ ] **Step 3 (Keys):** Press Enter/Space while a preview is showing. Expected: apply/skip still work.
+
 ### [GUI]: Tagging Workspace Review Queue (#44)
 * **Branch / Commit:** `claude/project-thread-5zfw55`
 * **Date Added:** 2026-12-26

@@ -16,6 +16,8 @@ public class TaggingWorkspaceViewModelTests
 {
     private sealed class StubProvider : IMetadataScraperProvider
     {
+        public TaskCompletionSource<bool>? FetchGate { get; set; }
+
         public string ProviderName => "Stub";
         public bool RequiresApiKey => false;
         public bool SupportsSeriesSearch => false;
@@ -27,8 +29,11 @@ public class TaggingWorkspaceViewModelTests
                 new ComicSearchResult { IssueId = "high", SeriesTitle = "Batman", IssueNumber = "1", MatchConfidence = 0.9 }
             });
 
-        public Task<ComicInfo> FetchComicMetadataAsync(string issueId, string apiKey, CancellationToken ct = default) =>
-            Task.FromResult(new ComicInfo { Series = "Batman", Title = "Online Title", Publisher = "DC" });
+        public async Task<ComicInfo> FetchComicMetadataAsync(string issueId, string apiKey, CancellationToken ct = default)
+        {
+            if (FetchGate != null) await FetchGate.Task;
+            return new ComicInfo { Series = "Batman", Title = "Online Title", Publisher = "DC" };
+        }
 
         public Task<IEnumerable<SeriesSearchResult>> SearchSeriesAsync(string seriesTitle, string apiKey, CancellationToken ct = default) =>
             Task.FromResult<IEnumerable<SeriesSearchResult>>(Array.Empty<SeriesSearchResult>());
@@ -37,11 +42,11 @@ public class TaggingWorkspaceViewModelTests
             Task.FromResult<IEnumerable<ComicSearchResult>>(Array.Empty<ComicSearchResult>());
     }
 
-    private static MetadataScraperService NewScraper()
+    private static MetadataScraperService NewScraper(StubProvider? provider = null)
     {
         var settings = new AppSettingsService();
         settings.Settings.ComicVineApiKey = "mock_key";
-        return new MetadataScraperService(settings, new StubProvider());
+        return new MetadataScraperService(settings, provider ?? new StubProvider());
     }
 
     private static ComicItemViewModel Comic(string name) =>
@@ -110,6 +115,28 @@ public class TaggingWorkspaceViewModelTests
         Assert.True(ws.IsFinished);
         Assert.True(finished);
         Assert.Equal("Done: 0 applied, 1 skipped", ws.ProgressText);
+    }
+
+    [Fact]
+    public async Task ApplyCommands_BecomeEnabledOnceAutoSelectedCandidateIsFetched()
+    {
+        // The candidate fetch finishes after the search has already cleared IsBusy, so the
+        // fetch itself must re-evaluate the commands or the buttons stay disabled until the user clicks.
+        var provider = new StubProvider { FetchGate = new TaskCompletionSource<bool>() };
+        using var scraper = NewScraper(provider);
+        using var ws = new TaggingWorkspaceViewModel(scraper, new[] { Comic("a") });
+
+        await ws.StartAsync();
+        Assert.False(ws.ApplyAndNextCommand.CanExecute(null));
+
+        int raisedAfterSearch = 0;
+        ws.ApplyAndNextCommand.CanExecuteChanged += (_, _) => raisedAfterSearch++;
+        provider.FetchGate.SetResult(true);
+        await WaitForDiffs(ws);
+
+        Assert.True(raisedAfterSearch > 0);
+        Assert.True(ws.ApplyCommand.CanExecute(null));
+        Assert.True(ws.ApplyAndNextCommand.CanExecute(null));
     }
 
     private static async Task WaitForDiffs(TaggingWorkspaceViewModel ws)

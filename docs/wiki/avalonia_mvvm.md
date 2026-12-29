@@ -100,6 +100,7 @@ Drives the in-window Tagging Workspace (`Views/TaggingWorkspaceView.axaml`), sho
 * **Commands**: `ApplyCommand` (applies checked fields, marks the comic dirty, stays), `ApplyAndNextCommand`, `SkipCommand`. Applying uses `MetadataScraperService.ApplyMetadata` with `SelectiveFields`; the archive is written later by Save All.
 * **Keys** (handled in the view, ignored while a `TextBox` has focus): Enter = Apply & Next, Space / Esc = Skip.
 * **Entry**: `MainWindowViewModel.TriggerTaggingWorkspaceCommand` (dashboard "Review Untagged Queue", Tools menu). The window checks the API key, then calls `OpenTaggingWorkspaceAsync` with the grid selection or `GetUntaggedReviewQueue()`. `CloseTaggingWorkspaceCommand` returns to Overview.
+* **Hover preview**: hovering the local cover or a candidate cover shows a large tooltip image; candidates load their full-size cover on first hover via `CandidateItemViewModel.EnsureLargeCoverAsync` (the thumbnail shows until it arrives).
 * **Related**: the single-book modal remains available; see [Metadata Editor](core_editor_api.md) for the stored fields.
 
 ## 🖥️ Layout Grid Specifications (`MainWindow.axaml`)

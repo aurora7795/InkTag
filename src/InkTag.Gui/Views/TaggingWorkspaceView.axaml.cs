@@ -34,6 +34,14 @@ public partial class TaggingWorkspaceView : UserControl
         }
     }
 
+    private async void Candidate_PointerEntered(object? sender, PointerEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is CandidateItemViewModel candidate)
+        {
+            await candidate.EnsureLargeCoverAsync();
+        }
+    }
+
     private void FillMissing_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is TaggingWorkspaceViewModel vm) vm.MergeMode = WorkspaceMergeMode.FillMissing;
