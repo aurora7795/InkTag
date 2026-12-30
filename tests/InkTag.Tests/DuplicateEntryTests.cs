@@ -14,6 +14,7 @@ namespace InkTag.Tests;
 /// <summary>
 /// Archives holding two entries with the same name (or names differing only in case) must not lose a page when edited.
 /// </summary>
+[Collection("ProcessStateTests")]
 public class DuplicateEntryTests : IDisposable
 {
     private readonly string _testDir;

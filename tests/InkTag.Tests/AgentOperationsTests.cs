@@ -10,6 +10,7 @@ using Xunit;
 
 namespace InkTag.Tests;
 
+[Collection("ProcessStateTests")]
 public class AgentOperationsTests
 {
     private string CreateSampleCbz(string directory, string filename, string? title = null, string? series = null)

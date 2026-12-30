@@ -14,6 +14,7 @@ using Xunit;
 
 namespace InkTag.Tests;
 
+[Collection("ProcessStateTests")]
 public class ArchiveRepackStructureTests : IDisposable
 {
     private readonly string _testDir;
