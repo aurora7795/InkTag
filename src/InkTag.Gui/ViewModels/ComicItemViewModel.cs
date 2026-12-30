@@ -1,7 +1,10 @@
 using System;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
@@ -15,6 +18,30 @@ public partial class ComicItemViewModel : ObservableValidator
 {
     private ComicInfo _model;
     private bool _isInitializing;
+    private Dictionary<string, string?> _baseline = new();
+
+    private static readonly PropertyInfo[] EditableProperties = typeof(ComicItemViewModel)
+        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(p => p.CanRead && p.SetMethod is { IsPublic: true }
+            && p.Name != nameof(IsDirty) && p.Name != nameof(FilePath) && p.Name != nameof(FileName)
+            && (p.PropertyType == typeof(string) || Nullable.GetUnderlyingType(p.PropertyType) != null || p.PropertyType.IsValueType))
+        .ToArray();
+
+    private static string? Normalize(object? value) =>
+        value is null ? null : (string.IsNullOrEmpty(value.ToString()) ? null : value.ToString());
+
+    private void CaptureBaseline()
+    {
+        _baseline = EditableProperties.ToDictionary(p => p.Name, p => Normalize(p.GetValue(this)));
+    }
+
+    private bool IsUnchangedFromBaseline(string propertyName)
+    {
+        var prop = EditableProperties.FirstOrDefault(p => p.Name == propertyName);
+        return prop != null
+            && _baseline.TryGetValue(propertyName, out var original)
+            && string.Equals(original, Normalize(prop.GetValue(this)), StringComparison.Ordinal);
+    }
 
     [ObservableProperty]
     private string _filePath = string.Empty;
@@ -135,6 +162,7 @@ public partial class ComicItemViewModel : ObservableValidator
         get => string.Equals(BlackAndWhite, "Yes", StringComparison.OrdinalIgnoreCase);
         set
         {
+            if (value == IsBlackAndWhite) return; // checkbox write-back of an unchanged state (e.g. unset == unchecked)
             string target = value ? "Yes" : "No";
             if (!string.Equals(BlackAndWhite, target, StringComparison.OrdinalIgnoreCase))
             {
@@ -270,6 +298,7 @@ public partial class ComicItemViewModel : ObservableValidator
             ValidateAllProperties();
             HasLegacyMetadata = _model.HasLegacyMetadata;
             IsDirty = _model.HasLegacyMetadata && !HasEmbeddedXml;
+            CaptureBaseline();
         }
         finally
         {
@@ -523,7 +552,8 @@ public partial class ComicItemViewModel : ObservableValidator
             e.PropertyName != nameof(FormatBadgeBackground) &&
             e.PropertyName != nameof(FormatBadgeForeground) &&
             e.PropertyName != nameof(FormatBadgeBorder) &&
-            e.PropertyName != nameof(FormatConversionTooltip))
+            e.PropertyName != nameof(FormatConversionTooltip) &&
+            !IsUnchangedFromBaseline(e.PropertyName!))
         {
             IsDirty = true;
         }
