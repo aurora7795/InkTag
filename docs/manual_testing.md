@@ -17,6 +17,21 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [GUI]: Tagging Workspace hidden outside its own view
+* **Branch / Commit:** `fix/readme-screenshots`
+* **Date Added:** 2026-12-30
+* **Target Subsystems:** `InkTag.Gui` (`MainWindow.axaml`)
+* **Environment / OS:** macOS (and Windows if available).
+* **Goal:** Verify the Tagging Workspace panels no longer overlap the Overview, Grid and Cover Wall tabs, and still appear when opened.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Overview):** Open a folder and stay on Overview. Expected: no "Local comic", "Field changes", "ComicVine candidates" panels or Skip/Apply bar behind or over the dashboard.
+- [ ] **Step 2 (Grid and Cover Wall):** Switch to Grid, then Cover Wall. Expected: only the grid or cover wall shows, with no stray workspace panels or bottom bar.
+- [ ] **Step 3 (Workspace):** Open Tools > Tagging Workspace. Expected: the workspace appears as before, then leaving it hides it again.
+
+#### Tester Notes:
+*(Add observations here)*
+
 ### [GUI]: Tagging Workspace Review Queue (#44)
 * **Branch / Commit:** `claude/project-thread-5zfw55`
 * **Date Added:** 2026-12-26

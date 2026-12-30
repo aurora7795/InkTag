@@ -281,7 +281,10 @@
     </Border>
 
     <!-- Tagging Workspace (Exploration D) -->
-    <views:TaggingWorkspaceView Grid.Row="3" IsVisible="{Binding IsTaggingWorkspaceView}" DataContext="{Binding TaggingWorkspace}"/>
+    <!-- The visibility binding lives on a wrapper: a DataContext set on the same element would redirect it to the workspace VM. -->
+    <Panel Grid.Row="3" IsVisible="{Binding IsTaggingWorkspaceView}">
+      <views:TaggingWorkspaceView DataContext="{Binding TaggingWorkspace}"/>
+    </Panel>
 
     <!-- Health Dashboard View (Exploration C) -->
     <ScrollViewer Grid.Row="3" IsVisible="{Binding IsOverviewView}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
