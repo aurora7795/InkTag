@@ -112,6 +112,62 @@ public class TaggingWorkspaceViewModelTests
         Assert.Equal("Done: 0 applied, 1 skipped", ws.ProgressText);
     }
 
+    [Fact]
+    public async Task PageNavigator_ShowsPageCount_AndSwitchingRecomputesSimilarity()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "inktag-nav-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            string path = System.IO.Path.Combine(dir, "a.cbz");
+            System.IO.File.WriteAllText(path, "x");
+            var comic = new ComicItemViewModel(path, new ComicInfo { Series = "Batman", Number = "1" });
+
+            using var scraper = NewScraper();
+            using var ws = new TaggingWorkspaceViewModel(scraper, new[] { comic })
+            {
+                PageCounter = _ => 3,
+                PageLoader = (_, _, _) => Task.FromResult<(Avalonia.Media.Imaging.Bitmap?, ulong)>((null, 0xFFUL))
+            };
+            await ws.StartAsync();
+
+            Assert.True(ws.HasMultiplePages);
+            Assert.Equal("Page 1/3", ws.PageDisplayStatus);
+            Assert.False(ws.PreviousPageCommand.CanExecute(null));
+
+            // Give a candidate a known cover hash so similarity is measurable.
+            var candidate = ws.Candidates[0];
+            candidate.CoverHash = 0xFFUL;
+            Assert.Null(candidate.VisualSimilarity);
+
+            await ws.NextPageCommand.ExecuteAsync(null);
+
+            Assert.Equal("Page 2/3", ws.PageDisplayStatus);
+            Assert.True(ws.RemoveIntroPage);
+            Assert.Equal(1.0, candidate.VisualSimilarity);
+            Assert.True(ws.PreviousPageCommand.CanExecute(null));
+
+            await ws.PreviousPageCommand.ExecuteAsync(null);
+            Assert.Equal("Page 1/3", ws.PageDisplayStatus);
+        }
+        finally
+        {
+            System.IO.Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task PageNavigator_HiddenForSinglePageOrMissingFile()
+    {
+        using var scraper = NewScraper();
+        using var ws = new TaggingWorkspaceViewModel(scraper, new[] { Comic("a") });
+        await ws.StartAsync();
+
+        Assert.False(ws.HasMultiplePages);
+        Assert.Equal("Page 1/1", ws.PageDisplayStatus);
+        Assert.False(ws.NextPageCommand.CanExecute(null));
+    }
+
     private static async Task WaitForDiffs(TaggingWorkspaceViewModel ws)
     {
         for (int i = 0; i < 100 && ws.FieldDiffs.Count == 0; i++) await Task.Delay(20);
