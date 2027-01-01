@@ -12,6 +12,11 @@
         <StackPanel Spacing="10">
           <TextBlock Text="Local comic" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
           <Image Source="{Binding LocalCover}" MaxHeight="300" Stretch="Uniform"/>
+          <Grid ColumnDefinitions="Auto, *, Auto" IsVisible="{Binding HasMultiplePages}">
+            <Button Grid.Column="0" Content="◀" Classes="outline" Command="{Binding PreviousPageCommand}" AutomationProperties.Name="Previous page"/>
+            <TextBlock Grid.Column="1" Text="{Binding PageDisplayStatus}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+            <Button Grid.Column="2" Content="▶" Classes="outline" Command="{Binding NextPageCommand}" AutomationProperties.Name="Next page"/>
+          </Grid>
           <TextBlock Text="{Binding Current.FileName}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
           <TextBlock Text="Parsed from filename" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}"/>
           <TextBlock Text="{Binding ParsedQueryText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimaryBrush}"/>

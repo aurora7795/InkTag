@@ -17,6 +17,22 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [Issue #93]: Tagging Workspace page navigator
+* **Branch / Commit:** `feat/issue-93-workspace-page-navigator`
+* **Date Added:** 2027-01-01
+* **Target Subsystems:** `InkTag.Gui` (`TaggingWorkspaceView`, `TaggingWorkspaceViewModel`)
+* **Environment / OS:** macOS (and Windows if available).
+* **Goal:** Verify the prev/next page controls show other archive pages and refresh candidate cover matching.
+
+#### Manual Test Steps:
+- [ ] **Step 1:** Open Tools > Tagging Workspace on a multi-page comic. Expected: ◀ Page 1/N ▶ appears under the cover; ◀ does nothing on page 1.
+- [ ] **Step 2:** Click ▶ on a comic whose first page is an ad. Expected: the cover shows page 2, the label reads Page 2/N, "Remove intro page on apply" becomes ticked, and candidate cover-match percentages change.
+- [ ] **Step 3:** Click ◀ back to page 1. Expected: original cover and percentages return.
+- [ ] **Step 4:** Move to the next comic. Expected: navigator resets to page 1 of that comic; a single-page comic hides the navigator.
+
+* **Expected Result:** Page switching is quick, and similarity badges reflect the page shown.
+* **Tester Notes:**
+
 ### [GUI]: Tagging Workspace hidden outside its own view
 * **Branch / Commit:** `fix/readme-screenshots`
 * **Date Added:** 2026-12-30

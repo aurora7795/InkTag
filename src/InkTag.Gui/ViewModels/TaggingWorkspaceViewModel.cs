@@ -54,6 +54,16 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _loadCts;
     private ComicInfo? _fetched;
     private ComicSearchQuery? _query;
+    private ulong? _localCoverHash;
+    private int _pageSwitchVersion;
+
+    /// <summary>Loads the bitmap and perceptual hash for one archive page. Replaceable so tests need no real archive.</summary>
+    public Func<string, int, CancellationToken, Task<(Bitmap? Bitmap, ulong Hash)>> PageLoader { get; set; } =
+        (path, page, ct) => SharedImageResources.ArchiveCoverService.LoadCoverWithHashAsync(path, page, ct);
+
+    /// <summary>Counts the image pages in an archive. Replaceable so tests need no real archive.</summary>
+    public Func<string, int> PageCounter { get; set; } =
+        path => new MetadataEditor().GetImageEntries(path).Count;
 
     public ObservableCollection<CandidateItemViewModel> Candidates { get; } = new();
     public ObservableCollection<WorkspaceFieldDiffViewModel> FieldDiffs { get; } = new();
@@ -93,6 +103,22 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private Bitmap? _localCover;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageDisplayStatus))]
+    [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextPageCommand))]
+    private int _pageIndex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageDisplayStatus))]
+    [NotifyPropertyChangedFor(nameof(HasMultiplePages))]
+    [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextPageCommand))]
+    private int _totalPages = 1;
+
+    public bool HasMultiplePages => TotalPages > 1;
+    public string PageDisplayStatus => $"Page {PageIndex + 1}/{TotalPages}";
+
     public ComicItemViewModel? Current => CurrentIndex >= 0 && CurrentIndex < _queue.Count ? _queue[CurrentIndex] : null;
     public bool IsFinished => Current == null;
     public string ProgressText => IsFinished
@@ -129,6 +155,9 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
         _fetched = null;
         SelectedCandidate = null;
         RemoveIntroPage = false;
+        PageIndex = 0;
+        TotalPages = 1;
+        _pageSwitchVersion++;
         OnPropertyChanged(nameof(ProgressText));
 
         var item = Current;
@@ -157,11 +186,13 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
                 }
             }
             LocalCover = item.CoverImage;
+            _localCoverHash = item.CoverHash != 0 ? item.CoverHash : null;
+            await CountPagesAsync(item);
 
             _query = MetadataScraperService.ExtractQueryFromComicInfo(item.ToModel(), item.FilePath);
             ParsedQueryText = $"{_query.Series} #{_query.IssueNumber}{(_query.Year.HasValue ? $" ({_query.Year})" : "")}";
 
-            ulong? hash = item.CoverHash != 0 ? item.CoverHash : null;
+            ulong? hash = _localCoverHash;
             var results = (await _scraper.SearchCandidatesAsync(_query, ct))
                 .OrderByDescending(r => r.MatchConfidence)
                 .ToList();
@@ -185,6 +216,71 @@ public partial class TaggingWorkspaceViewModel : ObservableObject, IDisposable
         finally
         {
             if (!ct.IsCancellationRequested) IsBusy = false;
+        }
+    }
+
+    private async Task CountPagesAsync(ComicItemViewModel item)
+    {
+        if (string.IsNullOrEmpty(item.FilePath) || !System.IO.File.Exists(item.FilePath)) return;
+        string path = item.FilePath;
+        try
+        {
+            TotalPages = Math.Max(1, await Task.Run(() => PageCounter(path)));
+        }
+        catch (Exception ex)
+        {
+            InkTag.Core.Logging.AppLogger.LogWarning($"Tagging workspace could not count pages: {ex.Message}");
+            TotalPages = 1;
+        }
+    }
+
+    private bool CanGoPrevious() => PageIndex > 0;
+    private bool CanGoNext() => PageIndex < TotalPages - 1;
+
+    [RelayCommand(CanExecute = nameof(CanGoPrevious))]
+    private Task PreviousPageAsync() => SwitchPageAsync(PageIndex - 1);
+
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private Task NextPageAsync() => SwitchPageAsync(PageIndex + 1);
+
+    /// <summary>
+    /// Shows another archive page (to inspect intro/ad pages) and recomputes every candidate's
+    /// cover similarity and confidence against that page. Viewing a later page pre-checks "remove intro page".
+    /// </summary>
+    private async Task SwitchPageAsync(int pageIndex)
+    {
+        var item = Current;
+        if (item == null || string.IsNullOrEmpty(item.FilePath) || pageIndex < 0 || pageIndex >= TotalPages) return;
+
+        int version = ++_pageSwitchVersion;
+        var ct = _loadCts?.Token ?? CancellationToken.None;
+        try
+        {
+            var (bitmap, hash) = await PageLoader(item.FilePath, pageIndex, ct);
+            if ((bitmap == null && hash == 0) || ct.IsCancellationRequested || version != _pageSwitchVersion) return;
+
+            PageIndex = pageIndex;
+            if (bitmap != null) LocalCover = bitmap;
+            _localCoverHash = hash != 0 ? hash : null;
+            if (pageIndex > 0) RemoveIntroPage = true;
+            ReevaluateCandidates();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            InkTag.Core.Logging.AppLogger.LogWarning($"Tagging workspace could not load page {pageIndex}: {ex.Message}");
+            StatusMessage = $"Could not load page {pageIndex + 1}: {ex.Message}";
+        }
+    }
+
+    private void ReevaluateCandidates()
+    {
+        foreach (var candidate in Candidates)
+        {
+            if (_localCoverHash.HasValue) candidate.UpdateVisualSimilarity(_localCoverHash.Value);
+            candidate.MatchConfidence = ComicVineProvider.CalculateConfidence(candidate.Result, _query ?? new ComicSearchQuery(), _localCoverHash);
         }
     }
 
