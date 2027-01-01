@@ -55,4 +55,23 @@ public class ComicStatusFlagsTests
 
         Assert.False(c.IsDirty);
     }
+
+    [Fact]
+    public void Issue96_NoOpWritesFromBindings_DoNotMarkModified()
+    {
+        var c = Make(new ComicInfo { Series = "S", Title = "T" });
+        c.Summary = "";            // TextBox normalising null -> ""
+        c.Writer = "";
+        c.Title = "T";             // same value
+        c.IsBlackAndWhite = false; // CheckBox write-back on unset value
+        AssertOnly(c, "TAGGED");
+    }
+
+    [Fact]
+    public void Issue96_RealEdit_StillMarksModified()
+    {
+        var c = Make(new ComicInfo { Series = "S", Title = "T" });
+        c.Title = "Changed";
+        AssertOnly(c, "MODIFIED");
+    }
 }

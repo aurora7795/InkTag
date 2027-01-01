@@ -17,6 +17,18 @@ This file is the living ledger for tracking manual quality assurance activities,
 
 ## ⏳ Pending Manual Verification
 
+### [GUI]: Grid Row Selection No Longer Marks Comics Modified (#96)
+* **Branch / Commit:** `claude/project-thread-goryts`
+* **Date Added:** 2026-12-30
+* **Target Subsystems:** `InkTag.Gui` (`ComicItemViewModel` dirty tracking, Grid and Details panel)
+* **Environment / OS:** Linux (where it was seen), plus macOS if available.
+* **Goal:** Confirm that selecting a comic without editing leaves it Tagged, and real edits still mark it Modified.
+
+#### Manual Test Steps:
+- [ ] **Step 1 (Select only):** Open a folder of already tagged comics and click several rows in the Grid. Expected: every row stays TAGGED and Save All stays disabled.
+- [ ] **Step 2 (Real edit):** Change a Title in the Details panel. Expected: that row becomes MODIFIED and Save All enables.
+- [ ] **Step 3 (Checkbox):** Select a comic with no Black & White value and click through to another row without touching the checkbox. Expected: still TAGGED.
+
 ### [GUI]: Tagging Workspace hidden outside its own view
 * **Branch / Commit:** `fix/readme-screenshots`
 * **Date Added:** 2026-12-30
