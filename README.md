@@ -22,6 +22,24 @@ InkTag reads, matches and bulk-edits the `ComicInfo.xml` metadata inside comic b
 * Syncs with a Komga server.
 * Updates itself through Velopack, with a GitHub Releases check for portable builds.
 
+## Screenshots
+
+![InkTag demo: overview, grid, details and cover wall](docs/images/inktag-demo.gif)
+
+The Overview shows the health of a library at a glance and lists the comics that need attention.
+
+![Overview](docs/images/inktag-overview.png)
+
+The Grid edits metadata in bulk. Select a comic to edit its fields beside the cover.
+
+![Grid and details panel](docs/images/inktag-grid.png)
+
+The Cover Wall browses a library by cover art.
+
+![Cover Wall](docs/images/inktag-coverwall.png)
+
+The screenshots use a small made-up library of generated covers.
+
 ## Install
 
 Download a build from the [GitHub Releases](https://github.com/aurora7795/inktag/releases) page.
